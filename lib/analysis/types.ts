@@ -23,6 +23,8 @@ export type Settings = {
   reproSteps: boolean
   suggestFixes: boolean
   frameCaptures: boolean
+  /** Use the narrator's words when the recording has audio. */
+  useNarration: boolean
   autoRun: boolean
   projectContext: string
 }
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reproSteps: true,
   suggestFixes: true,
   frameCaptures: false,
+  useNarration: true,
   autoRun: false,
   projectContext: '',
 }
@@ -56,11 +59,26 @@ export type Issue = {
   region?: Region
   /** Second of the video the region was measured on; the box is only valid near it. */
   regionAt?: number
+  /** Second of the issue's screenshot, whether or not a box was found on it. */
+  frameAt?: number
+  /** Ids of the transcript segments said during or about the issue. */
+  speechRefs?: string[]
+}
+
+export type TranscriptSegment = {
+  id: string
+  start: number
+  end?: number
+  text: string
 }
 
 export type AnalysisResult = {
   summary: string
   issues: Issue[]
+  /** What the narrator said, in time order. Empty when there was no narration (or it was switched off). */
+  transcript?: TranscriptSegment[]
+  /** present: the file has an audio track. used: the narration was heard by the analysis. */
+  audio?: { present: boolean; used: boolean }
   framesAnalyzed: number
   elapsedMs: number
 }

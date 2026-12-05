@@ -88,6 +88,49 @@ The **Browser** pane mirrors Chrome the same way the phone panes mirror a device
   "Share a Window" picker. Choose the window there. If you cancel, the pane says so. If the
   picker never opens, allow Screen Recording for the app in System Settings, Privacy & Security.
 
+### Narration (talk while you record)
+
+Every recording source can record your voice with the screen. In **Devices**, set **Narration** to
+**Microphone**, pick the microphone and use **Test mic** to watch the level meter. **Off** records no
+audio, exactly as before.
+
+- The microphone is captured on your computer and muxed into the MP4 as AAC. The simulator, `adb`
+  and Chrome screencast record no usable audio, so this is the only audio there is. For Android,
+  the simulator and Chrome the app notes when the first video frame was captured and when the
+  microphone started, and trims or pads the audio to match. **Window** capture mixes the microphone
+  into the capture itself.
+- **macOS microphone permission.** The first time you press **Test mic** or **Rec** with Microphone
+  on, macOS asks to allow the microphone. Allow it, or turn it on later in System Settings, Privacy &
+  Security, Microphone. The app declares why it needs it in `src-tauri/Info.plist`
+  (`NSMicrophoneUsageDescription`). Under `pnpm desktop` the permission may be asked of the app that
+  started it (your terminal or editor) rather than of Recording Analyzer; a built app asks for itself.
+  If it is denied, the pane says so and recording does not start.
+- To try the whole path without speaking, start the app with `RA_NARRATION_FILE=/path/to/audio.m4a pnpm desktop`.
+  Narration then offers **Test file** next to Off and Microphone, and plays that file into the recorder
+  in place of the microphone (no privacy prompt). `say -o` makes a narration with known timing:
+  `say -o a.aiff "[[slnc 1000]] I press save"`.
+
+### Analyzing narration
+
+When a recording has audio, the engine returns a timestamped transcript (segments with an id, start and
+end), and each issue lists the transcript segments said during or about it (`speech_refs`). Turn
+**Use narration** off in the settings to analyze the picture alone: the engine drops the audio track
+before it uploads the video. Gemini dates speech to whole seconds and ends segments early, so the
+engine snaps each segment's start and end to the sound in the audio with `ffmpeg` (typically within
+about 20 ms). A narration that is not loud against the background (a noisy room, a quiet voice) snaps
+less reliably; if segment times look wrong, run a local speech model such as Whisper over the audio.
+
+### The review viewport
+
+Select an analyzed recording and press **Review** (next to **Table**). One time axis sits under the
+player with three tracks: a filmstrip of frames, the transcript as blocks aligned to time, and issue
+markers coloured by severity. Picking a transcript segment, a frame or an issue seeks the video and
+highlights what relates to it on every track and in the lists: the frames in a segment's range, the
+issues that cite it, and the words spoken at an issue's frame. The player shows the selected issue's
+box on the frame it was measured on, with what was said and the issues at that moment beside it. With
+no narration the transcript track says why, and frames and issues work as usual. Keys: `j` / `k` step
+issues, `,` / `.` step frames, `[` / `]` step transcript segments.
+
 ## Run it on Windows
 
 Windows supports Android only; the iOS Simulator needs a Mac. The steps are the same, with Windows paths:
@@ -134,5 +177,6 @@ These were run on Windows on 2026-12-04:
 On the Mac, on 2026-12-04: the desktop app, and **Analyze** on a 10 to 18 second recording from
 each of the iOS Simulator pane and the Android pane (detection, **Live**, **Rec** into the queue,
 boxes on the right frames), and the Browser pane's Chrome source (**Launch Chrome**, tab list,
-**Live**, **Rec**, **Analyze**). The Browser pane's **Window** picker opens but has not been
-driven to the end.
+**Live**, **Rec**, **Analyze**), plus narration with a test file in place of the microphone (Browser
+and Android sources) and with narration off (all three). The real microphone and the **Window** picker
+have not been used.

@@ -5,6 +5,7 @@ import { Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatTime } from '@/lib/format'
 import { VideoPlayer, issueActiveAt } from '@/components/video-player'
+import { ReviewViewport, type Selection } from '@/components/review-viewport'
 import { severityDot, severityText } from '@/components/severity'
 import { issueToMarkdown } from '@/lib/analysis/export'
 import { FOCUS_AREAS, SEVERITIES, type Issue, type Severity, type VideoItem } from '@/lib/analysis/types'
@@ -36,8 +37,11 @@ export function DetailPane({
   const [activeId, setActiveId] = useState<string | null>(null)
   const [hidden, setHidden] = useState<Severity[]>([])
   const [category, setCategory] = useState('all')
+  const [mode, setMode] = useState<'review' | 'table'>('review')
+  const [selection, setSelection] = useState<Selection>(null)
 
   const issues = item?.result?.issues ?? []
+  const transcript = item?.result?.transcript ?? []
   const hasResult = item?.status === 'done' && !!item.result
   const visible = issues.filter((i) => !hidden.includes(i.severity) && (category === 'all' || i.category === category))
   const activeIssue = issues.find((i) => i.id === activeId)
@@ -52,31 +56,49 @@ export function DetailPane({
   }
   const selectIssue = (issue: Issue) => {
     setActiveId(issue.id)
+    setSelection({ kind: 'issue', id: issue.id })
     // Land on the frame the box was measured on, so the outline is visible straight away.
-    seek(issue.regionAt ?? issue.start)
+    seek(issue.regionAt ?? issue.frameAt ?? issue.start)
+  }
+  // Picks from the review viewport's tracks. They seek themselves; this keeps the issue selection in step.
+  const select = (s: NonNullable<Selection>) => {
+    setSelection(s)
+    setActiveId(s.kind === 'issue' ? s.id : null)
   }
 
-  const keyState = useRef({ visible, activeId, time })
-  keyState.current = { visible, activeId, time }
+  const keyState = useRef({ visible, activeId, time, transcript })
+  keyState.current = { visible, activeId, time, transcript }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
-      const { visible, activeId, time } = keyState.current
+      const { visible, activeId, time, transcript } = keyState.current
       const v = videoRef.current
+      if ((e.key === '[' || e.key === ']') && v && transcript.length) {
+        e.preventDefault()
+        const here = transcript.findIndex((s) => s.start > time + 0.05)
+        const idx = e.key === ']' ? (here === -1 ? transcript.length - 1 : here) : Math.max(0, (here === -1 ? transcript.length : here) - 2)
+        const seg = transcript[idx]
+        v.pause()
+        v.currentTime = seg.start
+        setSelection({ kind: 'segment', id: seg.id })
+        setActiveId(null)
+      }
       if ((e.key === ',' || e.key === '.') && v) {
         e.preventDefault()
         v.pause()
         v.currentTime = Math.max(0, time + (e.key === '.' ? 1 / 30 : -1 / 30))
+        setSelection({ kind: 'frame', t: v.currentTime })
       }
       if ((e.key === 'j' || e.key === 'k') && visible.length) {
         e.preventDefault()
         const idx = visible.findIndex((i) => i.id === activeId)
         const next = visible[e.key === 'j' ? Math.min(visible.length - 1, idx + 1) : Math.max(0, idx - 1)]
         setActiveId(next.id)
+        setSelection({ kind: 'issue', id: next.id })
         if (v) {
           v.pause()
-          v.currentTime = next.start
+          v.currentTime = next.regionAt ?? next.frameAt ?? next.start
         }
       }
     }
@@ -104,8 +126,37 @@ export function DetailPane({
             className="h-7 min-w-0 flex-1 border bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
           />
         </label>
+        <div role="group" aria-label="View" className="flex shrink-0 text-xs">
+          {(['review', 'table'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+              className={cn('border px-2 py-1 first:border-r-0', mode === m ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            >
+              {m === 'review' ? 'Review' : 'Table'}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {mode === 'review' && hasResult && item?.result ? (
+        <ReviewViewport
+          ref={videoRef}
+          url={item.url}
+          meta={item.meta}
+          result={item.result}
+          issues={visible}
+          time={time}
+          rate={rate}
+          selection={selection}
+          onTime={setTime}
+          onRate={setRate}
+          onSeek={seek}
+          onSelect={select}
+        />
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex h-[60vh] shrink-0 flex-col border-b lg:h-auto lg:w-[42%] lg:border-r lg:border-b-0">
           <VideoPlayer
@@ -241,7 +292,7 @@ export function DetailPane({
                   </p>
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard.writeText(issueToMarkdown(activeIssue, item?.file.name))}
+                    onClick={() => navigator.clipboard.writeText(issueToMarkdown(activeIssue, item?.file.name, transcript))}
                     className="flex shrink-0 items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <Copy className="size-3" aria-hidden />
@@ -274,6 +325,7 @@ export function DetailPane({
           </div>
         </div>
       </div>
+      )}
     </section>
   )
 }

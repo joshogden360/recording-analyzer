@@ -40,6 +40,7 @@ class Settings(BaseModel):
     model: str | None = Field(None, pattern=r"^[a-z0-9][a-z0-9.\-]{2,63}$")
     fps: float | None = Field(None, gt=0, le=10)
     verify: bool | None = None
+    narration: bool = Field(True, description="use the narrator's words when the recording has audio; false analyzes the picture alone")
 
     @field_validator("start", "end", mode="before")
     @classmethod
@@ -80,6 +81,7 @@ class Resolved:
     verify_model: str
     verify_fps: float
     media_resolution: str = "high"
+    narration: bool = True
     notes: list[str] = field(default_factory=list)
 
 
@@ -105,4 +107,5 @@ def resolve(s: Settings, info: dict) -> Resolved:
         verify=preset.verify if s.verify is None else s.verify,
         verify_model=(preset.verify_model or model) if s.model is None else s.model,
         verify_fps=preset.verify_fps,
+        narration=s.narration,
     )

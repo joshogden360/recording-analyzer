@@ -61,6 +61,7 @@ Every field is optional.
 | `model` | a Gemini model id | the depth's model |
 | `fps` | above 0, up to 10 | the depth's rate: higher for recordings up to 5 minutes |
 | `verify` | `true` / `false` | on for `balanced` and `thorough`: each issue is re-watched and refuted ones move to `dismissed` |
+| `narration` | `true` / `false` | on: when the video has audio, the narrator's words are transcribed and used. Off: the audio track is dropped before upload and the picture alone is analyzed |
 
 ### job
 
@@ -93,6 +94,7 @@ issues[]       id ISS-01…, title, severity, category, confidence, screen,
                start_s, end_s, occurrences[{start_s, end_s, note}],
                description, expected, actual, repro_steps[], suggested_fix,
                evidence {on_screen_text[], narration[], frame, frame_t},
+               speech_refs[],   // ids of the speech segments said during or about the issue
                region {x, y, w, h} | null,
                verification {status, reason}
 dismissed[]    same shape, id DIS-01…: refuted on re-watch, kept so you can disagree
@@ -106,6 +108,7 @@ video, device, settings, usage {model, calls, tokens_in, tokens_out, cost_usd, s
 - `severity`: `critical` (crash, data loss, task blocked), `major` (a main feature fails or
   shows wrong results), `minor` (works, but needs a workaround or hurts the experience), `info`
   (cosmetic or a note).
+- `speech[]` in the result is the transcript: `{id: "SEG-01", start_s, end_s, text}` in time order, with start and end snapped to the audio. `video.audio` is `{present, silent, peak_db, used}`; `used` is false when narration was off or the track silent.
 - `region` is where to look in the frame, as fractions of its width and height, measured on the
   issue's screenshot at `evidence.frame_t`. Null when the problem is not visible in one frame
   (a delay, say).

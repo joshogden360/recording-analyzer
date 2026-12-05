@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { Camera, Circle, Globe, Monitor, Radio, Square, X } from 'lucide-react'
+import { Camera, Circle, Globe, Mic, Monitor, Radio, Square, X } from 'lucide-react'
 import {
   fetchDevices,
   fetchToolchain,
   getBridge,
   launchBrowser,
+  narrationTestFile,
+  readNarrationTest,
+  saveAudio,
   nativeRecordStart,
   nativeRecordStop,
   nativeScreenshot,
@@ -19,6 +22,15 @@ import {
 } from '@/lib/bridge'
 import { StreamRecorder, captureWindow, saveBlob, stamp, videoFrameToPng } from '@/lib/capture'
 import { formatTime } from '@/lib/format'
+import {
+  NarrationCapture,
+  listMicrophones,
+  loadNarration,
+  saveNarration,
+  type NarrationMode,
+  type NarrationSettings,
+  DEFAULT_NARRATION,
+} from '@/lib/narration'
 
 type SlotDef = { key: string; label: string; kind: DeviceKind | null }
 
@@ -43,6 +55,14 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
     refreshInterval: 3000,
   })
 
+  const [narration, setNarration] = useState<NarrationSettings>(DEFAULT_NARRATION)
+  useEffect(() => setNarration(loadNarration()), [])
+  const changeNarration = (next: NarrationSettings) => {
+    setNarration(next)
+    saveNarration(next)
+  }
+  const { data: testFile } = useSWR<string | null>(hasBridge ? 'narration-test-file' : null, narrationTestFile)
+
   const bridgeLabel = !hasBridge
     ? 'browser · window capture only'
     : `desktop · adb ${toolchain?.adb ? 'ok' : 'missing'} · simctl ${toolchain?.simctl ? 'ok' : 'n/a'} · chrome ${toolchain?.chrome ? 'ok' : 'missing'}`
@@ -56,6 +76,7 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
         </span>
       </div>
       {/* Panes keep a floor height and the stack scrolls, rather than squeezing until their contents overlap. */}
+      <NarrationBar settings={narration} onChange={changeNarration} testFile={testFile ?? null} />
       <div className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto min-[150rem]:flex-row min-[150rem]:divide-x min-[150rem]:divide-y-0">
         {SLOTS.map((slot) => (
           <DeviceSlot
@@ -73,6 +94,8 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
             }
             devices={devices.filter((d) => d.kind === slot.kind)}
             onCapture={onCapture}
+            narration={narration}
+            testFile={testFile ? readNarrationTest : undefined}
           />
         ))}
       </div>
@@ -86,12 +109,16 @@ function DeviceSlot({
   toolAvailable,
   devices,
   onCapture,
+  narration,
+  testFile,
 }: {
   slot: SlotDef
   hasBridge: boolean
   toolAvailable: boolean
   devices: BridgeDevice[]
   onCapture: (file: File) => void
+  narration: NarrationSettings
+  testFile?: () => Promise<ArrayBuffer>
 }) {
   const [source, setSource] = useState<Source>({ type: 'none' })
   const [pickedId, setPickedId] = useState('')
@@ -103,6 +130,7 @@ function DeviceSlot({
   const { mutate } = useSWRConfig()
   const videoRef = useRef<HTMLVideoElement>(null)
   const recorderRef = useRef<StreamRecorder | null>(null)
+  const narrationRef = useRef<NarrationCapture | null>(null)
   const sourceRef = useRef(source)
   sourceRef.current = source
 
@@ -176,9 +204,24 @@ function DeviceSlot({
 
   const startRecording = () =>
     guard(async () => {
-      if (source.type === 'window') recorderRef.current = new StreamRecorder(source.stream)
-      else if (source.type === 'native' && slot.kind) await nativeRecordStart(slot.kind, source.deviceId)
-      else return
+      if (source.type === 'none') return
+      // A narration that cannot start stops the recording, rather than quietly recording without it.
+      const cap = narration.mode === 'off' ? null : await NarrationCapture.open({ settings: narration, testFile })
+      try {
+        if (source.type === 'window') {
+          const tracks = [...source.stream.getVideoTracks(), ...(cap?.stream.getAudioTracks() ?? [])]
+          recorderRef.current = new StreamRecorder(new MediaStream(tracks))
+          await cap?.start({ record: false })
+        } else if (slot.kind) {
+          await cap?.start() // the mic first; the desktop side lines it up with the first video frame
+          await nativeRecordStart(slot.kind, source.deviceId)
+        }
+      } catch (err) {
+        recorderRef.current = null
+        cap?.close()
+        throw err
+      }
+      narrationRef.current = cap
       setElapsed(0)
       setRecordingSince(Date.now())
     })
@@ -186,13 +229,23 @@ function DeviceSlot({
   async function stopRecording() {
     await guard(async () => {
       let file: File | null = null
-      if (source.type === 'window' && recorderRef.current) {
-        const blob = await recorderRef.current.stop()
-        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm'
-        file = new File([blob], `${slot.key}-${stamp()}.${ext}`, { type: blob.type })
-      } else if (source.type === 'native') {
-        const bytes = await nativeRecordStop(source.deviceId)
-        file = new File([bytes], `${slot.key}-${stamp()}.mp4`, { type: 'video/mp4' })
+      const cap = narrationRef.current
+      narrationRef.current = null
+      try {
+        if (source.type === 'window' && recorderRef.current) {
+          const blob = await recorderRef.current.stop()
+          const ext = blob.type.includes('mp4') ? 'mp4' : 'webm'
+          file = new File([blob], `${slot.key}-${stamp()}.${ext}`, { type: blob.type })
+        } else if (source.type === 'native') {
+          const clip = cap ? await cap.stop() : null
+          const narrationFile = clip
+            ? { audioPath: await saveAudio(await clip.blob.arrayBuffer(), clip.ext), audioStartedMs: clip.startedAtMs }
+            : undefined
+          const bytes = await nativeRecordStop(source.deviceId, narrationFile)
+          file = new File([bytes], `${slot.key}-${stamp()}.mp4`, { type: 'video/mp4' })
+        }
+      } finally {
+        cap?.close()
       }
       recorderRef.current = null
       setRecordingSince(null)
@@ -331,5 +384,122 @@ function DeviceSlot({
         )}
       </div>
     </section>
+  )
+}
+
+function NarrationBar({
+  settings,
+  onChange,
+  testFile,
+}: {
+  settings: NarrationSettings
+  onChange: (s: NarrationSettings) => void
+  testFile: string | null
+}) {
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([])
+  const [testing, setTesting] = useState(false)
+  const [level, setLevel] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const captureRef = useRef<NarrationCapture | null>(null)
+
+  const refreshMics = () => listMicrophones().then(setMics, () => setMics([]))
+  useEffect(() => {
+    void refreshMics()
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshMics)
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshMics)
+  }, [])
+
+  // The level meter listens only while Test is on, so nothing opens the microphone until you ask.
+  useEffect(() => {
+    if (!testing) return
+    let stopped = false
+    let frame = 0
+    NarrationCapture.open({ settings: { ...settings, mode: 'mic' } })
+      .then(async (cap) => {
+        if (stopped) return cap.close()
+        captureRef.current = cap
+        void refreshMics() // device names are only given out once access is granted
+        const tick = () => {
+          setLevel(cap.level())
+          frame = requestAnimationFrame(tick)
+        }
+        tick()
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : String(err))
+        setTesting(false)
+      })
+    return () => {
+      stopped = true
+      cancelAnimationFrame(frame)
+      captureRef.current?.close()
+      captureRef.current = null
+      setLevel(0)
+    }
+  }, [testing, settings.deviceId])
+
+  const setMode = (mode: NarrationMode) => {
+    setError(null)
+    if (mode !== 'mic') setTesting(false)
+    onChange({ ...settings, mode })
+  }
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs">
+      <span className="flex items-center gap-1 font-medium">
+        <Mic className="size-3.5" aria-hidden />
+        Narration
+      </span>
+      <select
+        aria-label="Narration"
+        value={settings.mode}
+        onChange={(e) => setMode(e.target.value as NarrationMode)}
+        className="h-7 rounded border bg-background px-1 text-xs"
+      >
+        <option value="off">Off</option>
+        <option value="mic">Microphone</option>
+        {testFile && <option value="file">Test file: {testFile}</option>}
+      </select>
+      {settings.mode === 'mic' && (
+        <>
+          <select
+            aria-label="Microphone"
+            value={settings.deviceId}
+            onChange={(e) => onChange({ ...settings, deviceId: e.target.value })}
+            className="h-7 min-w-0 max-w-40 truncate rounded border bg-background px-1 text-xs"
+          >
+            <option value="">Default microphone</option>
+            {mics
+              .filter((m) => m.deviceId && m.deviceId !== 'default')
+              .map((m, i) => (
+                <option key={m.deviceId} value={m.deviceId}>
+                  {m.label || `Microphone ${i + 1}`}
+                </option>
+              ))}
+          </select>
+          <button type="button" className={btn} onClick={() => setTesting((t) => !t)} aria-pressed={testing}>
+            {testing ? 'Stop test' : 'Test mic'}
+          </button>
+        </>
+      )}
+      {settings.mode !== 'off' && (
+        <div
+          role="meter"
+          aria-label="Input level"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(level * 100)}
+          className="h-2 w-24 shrink-0 overflow-hidden rounded-sm bg-muted"
+        >
+          <div className="h-full bg-foreground/70 transition-[width] duration-75" style={{ width: `${level * 100}%` }} />
+        </div>
+      )}
+      {error && (
+        <span role="alert" className="basis-full text-destructive">
+          {error}
+        </span>
+      )}
+      {settings.mode === 'off' && <span className="text-muted-foreground">No audio is recorded.</span>}
+    </div>
   )
 }

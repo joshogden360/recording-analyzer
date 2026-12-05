@@ -206,6 +206,7 @@ class AudioInfo(BaseModel):
     present: bool
     silent: bool
     peak_db: float | None = None
+    used: bool = False              # the narration was heard and used (present, not silent, not switched off)
 
 
 class VideoInfo(BaseModel):
@@ -272,6 +273,7 @@ class Issue(BaseModel):
     region: Region | None = None
     suggested_fix: str = ""
     verification: Verification = Field(default_factory=Verification)
+    speech_refs: list[str] = Field(default_factory=list)   # ids of the SpeechSegments said during or about it
 
 
 class Flow(BaseModel):
@@ -291,6 +293,7 @@ class TimelineEvent(BaseModel):
 
 
 class SpeechSegment(BaseModel):
+    id: str = ""                    # SEG-01, in time order; issues cite these in speech_refs
     start_s: float
     end_s: float | None = None
     text: str
@@ -330,6 +333,7 @@ class RunSettings(BaseModel):
     verify_model: str | None = None
     verify_fps: float | None = None
     clips: int
+    narration: bool = True
 
 
 class Result(BaseModel):

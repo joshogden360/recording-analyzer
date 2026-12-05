@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -23,6 +24,7 @@ from .evidence import grab_frame
 from .models import locate_model
 from .plan import CHECK_WORKERS, CLIP_WORKERS, OVERLAP_S, UPLOAD_MB_PER_S, clip_plan
 from .probe import SILENT_PEAK_DB, audio_levels, ensure_uploadable, probe
+from .speechtime import refine as refine_speech, voiced_intervals
 from .report import render_markdown
 from .schema import (SEVERITIES, AudioInfo, ChunkLog, DeviceInfo, Evidence, Flow, Issue, Located, Occurrence,
                      Region, Result, RunSettings, SpeechSegment, StageUsage, Synthesis, TimelineEvent, Usage,
@@ -88,7 +90,8 @@ def analyze(video: str | Path, settings: Settings, out_dir: str | Path, *, llm=N
     r = resolve(settings, info)
     levels = (audio_levels(video, r.start_s, r.end_s) if info["has_audio"]
               else {"peak_db": None, "mean_db": None})
-    silent = levels["peak_db"] is None or levels["peak_db"] <= SILENT_PEAK_DB
+    audible = levels["peak_db"] is not None and levels["peak_db"] > SILENT_PEAK_DB
+    silent = not audible or not r.narration
     clips = clip_plan(r.start_s, r.end_s, r.fps, r.media_resolution, has_audio=not silent)
     if llm is None:
         from .llm import GeminiLLM
@@ -97,6 +100,9 @@ def analyze(video: str | Path, settings: Settings, out_dir: str | Path, *, llm=N
                on_progress=on_progress, cancel=cancel)
     if not info["has_audio"]:
         run.warnings.append("The video has no audio track, so there was no narration to use.")
+    elif not r.narration:
+        run.warnings.append("Narration was switched off for this run, so the audio was not used.")
+        run.video = video = _without_audio(video, out)
     elif silent:
         run.warnings.append(f"The audio track is silent (peak {levels['peak_db']:.0f} dB), so there was no "
                             f"narration to use. Check the recorder's microphone before the next recording.")
@@ -119,6 +125,9 @@ def analyze(video: str | Path, settings: Settings, out_dir: str | Path, *, llm=N
     _screenshots(run, kept + dismissed)
     _locate(run, kept)
     timeline, speech = _timeline(run, logs)
+    if speech and levels["peak_db"] is not None:
+        refine_speech(speech, voiced_intervals(run.video, r.start_s, r.end_s, levels["peak_db"]))
+    _link_speech(kept + dismissed, speech)
 
     run.progress("report", 0.98, "Writing the report")
     usage = _usage(run, started)
@@ -131,13 +140,15 @@ def analyze(video: str | Path, settings: Settings, out_dir: str | Path, *, llm=N
             name=info["name"], path=info["path"], size_bytes=info["size_bytes"], duration_s=info["duration_s"],
             width=w, height=h, fps=info["fps"],
             orientation="portrait" if h > w * 1.05 else "landscape" if w > h * 1.05 else "square",
-            audio=AudioInfo(present=info["has_audio"], silent=silent, peak_db=levels["peak_db"]),
+            audio=AudioInfo(present=info["has_audio"], silent=not audible, peak_db=levels["peak_db"],
+                            used=info["has_audio"] and audible and r.narration),
             range_s=(r.start_s, r.end_s)),
         device=DeviceInfo(type=r.device, source=r.device_source, reason=r.device_reason, observed=observed),
         settings=RunSettings(depth=r.depth, device=r.device, focus=r.focus, context=r.context,
                              start_s=r.start_s, end_s=r.end_s, model=r.model, fps=r.fps, verify=r.verify,
                              verify_model=r.verify_model if r.verify else None,
-                             verify_fps=r.verify_fps if r.verify else None, clips=len(clips)),
+                             verify_fps=r.verify_fps if r.verify else None, clips=len(clips),
+                             narration=r.narration),
         summary=synthesis["summary"],
         counts={s: sum(1 for i in kept if i.severity == s) for s in SEVERITIES},
         flows=[Flow(name=f["name"], start_s=to_seconds(f["start"]), end_s=to_seconds(f["end"]),
@@ -447,6 +458,61 @@ def _locate(run: _Run, issues: list[Issue]) -> None:
                 failed += 1
     if failed:
         run.warnings.append(f"Could not mark the on-screen area of {failed} issue(s).")
+
+
+def _without_audio(video: Path, out: Path) -> Path:
+    """A copy with the audio track dropped, so a run told to ignore narration cannot hear it."""
+    target = out / f"{video.stem}.noaudio{video.suffix}"
+    if target.exists():
+        return target
+    partial = out / f"{video.stem}.noaudio.partial{video.suffix}"
+    done = subprocess.run([config.FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(video),
+                           "-map", "0:v:0", "-c", "copy", "-an", str(partial)], capture_output=True, timeout=3600)
+    if done.returncode != 0:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError("could not drop the audio track: " + done.stderr.decode(errors="replace")[:200])
+    partial.replace(target)
+    return target
+
+
+LINK_PAD_S = 0.5   # a segment counts as during an issue if it overlaps its span, give or take this
+
+
+def _norm(text: str) -> str:
+    return " ".join("".join(c.lower() if c.isalnum() else " " for c in text).split())
+
+
+MAX_LINK_SPAN_S = 8.0   # an issue that lasts the whole recording is only tied to what was said near its screenshot
+
+
+def _span(start: float | None, end: float | None, frame_t: float | None) -> tuple[float | None, float | None]:
+    if start is not None and end is not None and end - start > MAX_LINK_SPAN_S:
+        if frame_t is not None:
+            return frame_t - 2.0, frame_t + 2.0
+        return start, start + MAX_LINK_SPAN_S
+    return start, end
+
+
+def _link_speech(issues: list[Issue], speech: list[SpeechSegment]) -> None:
+    """Number the segments, then list on each issue the ones said during it, at its screenshot, or quoted by it."""
+    for n, seg in enumerate(speech, 1):
+        seg.id = f"SEG-{n:02d}"
+    for issue in issues:
+        spans = [_span(s, e, issue.evidence.frame_t)
+                 for s, e in ([(o.start_s, o.end_s) for o in issue.occurrences] or [(issue.start_s, issue.end_s)])]
+        quotes = [q for q in (_norm(x) for x in issue.evidence.narration) if len(q) >= 8]
+        refs = []
+        for seg in speech:
+            seg_end = seg.end_s if seg.end_s is not None else seg.start_s + 2.0
+            during = any(s is not None and seg.start_s <= (e if e is not None else s + 2.0) + LINK_PAD_S
+                         and seg_end >= s - LINK_PAD_S for s, e in spans)
+            at_frame = (issue.evidence.frame_t is not None
+                        and seg.start_s - LINK_PAD_S <= issue.evidence.frame_t <= seg_end + LINK_PAD_S)
+            text = _norm(seg.text)
+            cited = any(q in text or text in q for q in quotes)
+            if during or at_frame or cited:
+                refs.append(seg.id)
+        issue.speech_refs = refs
 
 
 def _timeline(run: _Run, logs: list[dict | None]) -> tuple[list[TimelineEvent], list[SpeechSegment]]:

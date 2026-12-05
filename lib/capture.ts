@@ -23,17 +23,24 @@ export function captureErrorMessage(err: unknown): string {
 }
 
 const MIME_CANDIDATES = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+const MIME_WITH_AUDIO = [
+  'video/mp4;codecs=avc1,mp4a.40.2',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  ...MIME_CANDIDATES,
+]
 
-export function pickRecorderMime(): string {
-  return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
+export function pickRecorderMime(withAudio = false): string {
+  return (withAudio ? MIME_WITH_AUDIO : MIME_CANDIDATES).find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
 }
 
 export class StreamRecorder {
   private recorder: MediaRecorder
   private chunks: Blob[] = []
 
+  /** A stream that carries an audio track records it too, in step with the picture. */
   constructor(stream: MediaStream) {
-    const mimeType = pickRecorderMime()
+    const mimeType = pickRecorderMime(stream.getAudioTracks().length > 0)
     this.recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 8_000_000 } : undefined)
     this.recorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data)
     this.recorder.start(1000)

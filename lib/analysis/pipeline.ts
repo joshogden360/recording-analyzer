@@ -84,6 +84,7 @@ function engineSettings({ device, notes, settings }: AnalyzeInput): EngineSettin
     context: context.slice(0, MAX_CONTEXT),
     // 'auto' and 'scene' let the depth pick the frame rate.
     fps: settings.sampling === 'auto' || settings.sampling === 'scene' ? undefined : Number(settings.sampling),
+    narration: settings.useNarration,
   }
 }
 
@@ -105,6 +106,8 @@ function toAnalysisResult(r: EngineResult, { settings }: AnalyzeInput, elapsedMs
         suggestedFix: settings.suggestFixes && i.suggested_fix ? i.suggested_fix : undefined,
         region: i.region ?? undefined,
         regionAt: i.region ? (i.evidence.frame_t ?? undefined) : undefined,
+        frameAt: i.evidence.frame_t ?? undefined,
+        speechRefs: i.speech_refs ?? [],
       }
     })
     .sort((a, b) => a.start - b.start)
@@ -116,6 +119,13 @@ function toAnalysisResult(r: EngineResult, { settings }: AnalyzeInput, elapsedMs
   return {
     summary: [r.summary, ...notes].filter(Boolean).join(' '),
     issues,
+    transcript: r.speech.map((s, n) => ({
+      id: s.id || `SEG-${String(n + 1).padStart(2, '0')}`,
+      start: s.start_s,
+      end: s.end_s ?? undefined,
+      text: s.text,
+    })),
+    audio: { present: r.video.audio.present, used: r.video.audio.used ?? r.video.audio.present },
     framesAnalyzed: Math.round((r.settings.end_s - r.settings.start_s) * r.settings.fps),
     elapsedMs: Math.round(elapsedMs),
   }
@@ -262,6 +272,7 @@ export type EngineSettings = {
   model?: string // overrides the depth's model
   fps?: number // overrides the depth's frame rate, up to 10
   verify?: boolean // re-watch each issue to confirm it; on for balanced and thorough
+  narration?: boolean // default true: use the narrator's words when there is audio; false analyzes the picture alone
 }
 
 export type EngineSource = { upload_id: string } | { path: string } | { job_id: string }
@@ -358,6 +369,7 @@ export type EngineIssue = {
   region: { x: number; y: number; w: number; h: number } | null // fractions of the frame
   suggested_fix: string
   verification: { status: 'confirmed' | 'refuted' | 'uncertain' | 'skipped' | 'failed'; reason: string }
+  speech_refs?: string[] // ids of the speech segments said during or about the issue; absent in older jobs
 }
 
 export type EngineStageUsage = { calls: number; tokens_in: number; tokens_out: number; cost_usd: number; seconds: number }
@@ -375,7 +387,7 @@ export type EngineResult = {
     height: number
     fps: number
     orientation: 'portrait' | 'landscape' | 'square'
-    audio: { present: boolean; silent: boolean; peak_db: number | null }
+    audio: { present: boolean; silent: boolean; peak_db: number | null; used?: boolean } // used absent in older jobs
     range_s: [number, number]
   }
   device: { type: EngineDevice; source: 'auto' | 'user'; reason: string; observed: string }
@@ -392,6 +404,7 @@ export type EngineResult = {
     verify_model: string | null
     verify_fps: number | null
     clips: number
+    narration?: boolean // absent in older jobs: they used the audio if there was any
   }
   summary: string
   counts: Record<EngineSeverity, number>
@@ -399,7 +412,7 @@ export type EngineResult = {
   issues: EngineIssue[]
   dismissed: EngineIssue[] // refuted on re-watch, kept for review
   timeline: { t_s: number; end_s: number | null; kind: 'action' | 'navigation' | 'state' | 'loading' | 'message' | 'other'; screen: string; text: string }[]
-  speech: { start_s: number; end_s: number | null; text: string }[]
+  speech: { id?: string; start_s: number; end_s: number | null; text: string }[] // id absent in older jobs
   open_questions: string[]
   warnings: string[]
   usage: {

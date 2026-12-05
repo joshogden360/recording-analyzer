@@ -143,6 +143,7 @@ export function SettingsPanel({ settings, onChange }: { settings: Settings; onCh
         <Toggle label="Repro steps" checked={settings.reproSteps} onChange={(v) => set('reproSteps', v)} />
         <Toggle label="Suggested fixes" checked={settings.suggestFixes} onChange={(v) => set('suggestFixes', v)} />
         <Toggle label="Frame captures" checked={settings.frameCaptures} onChange={(v) => set('frameCaptures', v)} />
+        <Toggle label="Use narration" checked={settings.useNarration} onChange={(v) => set('useNarration', v)} />
       </Section>
 
       <Section title="Project context">

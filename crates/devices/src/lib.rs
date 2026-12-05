@@ -7,6 +7,7 @@
 mod android;
 mod browser;
 mod ios;
+mod mux;
 mod process;
 mod recorder;
 
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub use browser::{launch as launch_browser, Screencast};
+pub use mux::{now_ms, Narration};
 pub use recorder::Recorder;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

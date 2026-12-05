@@ -327,8 +327,8 @@ impl Screencast {
             if v["method"] != "Page.screencastFrame" {
                 continue;
             }
-            let at = Instant::now();
             let params = &v["params"];
+            let at = captured_at(params["metadata"]["timestamp"].as_f64());
             if let Some(session) = params["sessionId"].as_i64() {
                 // Chrome stops sending until each frame is acknowledged.
                 send(&mut self.ws, 2, "Page.screencastFrameAck", json!({ "sessionId": session })).await.ok();
@@ -338,6 +338,21 @@ impl Screencast {
             }
         }
         None
+    }
+}
+
+/// When Chrome made the frame, as an `Instant`. It arrives some 100 to 200 ms later (encoding and the socket),
+/// and a recording must show each frame when it happened, not when it was delivered. Chrome and this process
+/// share a clock, so the frame's own timestamp (seconds since the Unix epoch) is used; a missing or odd one
+/// falls back to the arrival time.
+fn captured_at(frame_timestamp_s: Option<f64>) -> Instant {
+    let now = Instant::now();
+    let Some(ts) = frame_timestamp_s else { return now };
+    let age = crate::mux::now_ms() as f64 / 1000.0 - ts;
+    if (0.0..2.0).contains(&age) {
+        now - Duration::from_secs_f64(age)
+    } else {
+        now
     }
 }
 
@@ -354,16 +369,32 @@ pub struct Recording {
     stop: oneshot::Sender<()>,
     task: JoinHandle<Result<Captured>>,
     out: PathBuf,
+    first_frame_ms: u64,
 }
 
 impl Recording {
+    /// When the first frame arrived (ms since the Unix epoch): the moment the video's clock starts.
+    pub fn first_frame_ms(&self) -> u64 {
+        self.first_frame_ms
+    }
+
     pub async fn start(id: &str, out: PathBuf) -> Result<Self> {
         let mut cast = Screencast::open(id).await?;
+        // The video's clock starts at the first frame, so wait for it. Chrome sends one right away.
+        let first = tokio::time::timeout(Duration::from_secs(5), cast.next())
+            .await
+            .map_err(|_| cdp_error("the tab sent no frames; keep it visible while recording"))?
+            .ok_or_else(|| cdp_error("the tab closed"))?;
+        // The first frame's own time, as the moment the video's clock starts.
+        let first_frame_ms = crate::mux::now_ms() - first.1.elapsed().as_millis() as u64;
         let dir = out.with_extension("frames");
         tokio::fs::create_dir_all(&dir).await?;
         let (stop, mut stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(async move {
             let mut frames = Vec::new();
+            let (jpeg, at) = first;
+            tokio::fs::write(dir.join("f000000.jpg"), jpeg).await?;
+            frames.push(("f000000.jpg".to_owned(), at));
             loop {
                 tokio::select! {
                     _ = &mut stopped => break,
@@ -379,7 +410,7 @@ impl Recording {
             }
             Ok(Captured { dir, frames })
         });
-        Ok(Self { stop, task, out })
+        Ok(Self { stop, task, out, first_frame_ms })
     }
 
     /// Stops capturing and encodes the MP4. The file lasts as long as the recording did, because
