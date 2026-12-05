@@ -54,6 +54,8 @@ export type Issue = {
   reproSteps?: string[]
   suggestedFix?: string
   region?: Region
+  /** Second of the video the region was measured on; the box is only valid near it. */
+  regionAt?: number
 }
 
 export type AnalysisResult = {

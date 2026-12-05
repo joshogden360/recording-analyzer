@@ -104,6 +104,7 @@ function toAnalysisResult(r: EngineResult, { settings }: AnalyzeInput, elapsedMs
         reproSteps: settings.reproSteps && i.repro_steps.length ? i.repro_steps : undefined,
         suggestedFix: settings.suggestFixes && i.suggested_fix ? i.suggested_fix : undefined,
         region: i.region ?? undefined,
+        regionAt: i.region ? (i.evidence.frame_t ?? undefined) : undefined,
       }
     })
     .sort((a, b) => a.start - b.start)

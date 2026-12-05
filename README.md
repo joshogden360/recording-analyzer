@@ -24,7 +24,10 @@ You need:
 
 - Xcode with an iOS Simulator runtime. `simctl` comes with the full Xcode app, not the Command
   Line Tools alone. If `xcrun simctl help` fails, run `sudo xcode-select -s /Applications/Xcode.app`.
-- Rust ([rustup.rs](https://rustup.rs)), Node 22 or later, and pnpm (`corepack enable`).
+- Rust ([rustup.rs](https://rustup.rs)), Node 22 or later, and pnpm (`corepack enable`). `cargo`
+  must be on the PATH of every new shell. rustup adds it to `~/.zprofile`, which a terminal started
+  by another tool may skip. If `zsh -lic 'command -v cargo'` prints nothing, add
+  `[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"` to `~/.zshenv`.
 - Python 3.12 and ffmpeg: `brew install python@3.12 ffmpeg`.
 - A Gemini API key in `~/.env.local`, as a line `GEMINI_API_KEY=...`. Never commit it.
 
@@ -48,12 +51,15 @@ pnpm install
 pnpm desktop
 ```
 
-The first `pnpm desktop` compiles the Rust side, which takes a few minutes.
+The first `pnpm desktop` compiles the Rust side, which takes a few minutes. `pnpm desktop` also
+starts the Next.js dev server on port 3000, so nothing else may be using that port.
 
 1. Open the Simulator (`open -a Simulator`) and boot a device.
 2. In the app, open **Devices** and use the iOS Simulator pane.
    - **Live** mirrors the screen.
-   - **Rec** records it with `simctl`. When you stop, the MP4 joins the queue.
+   - **Rec** records it with `simctl`. When you stop, the MP4 joins the queue. `simctl` only writes a
+     frame when the screen changes, so a recording of a still screen is almost empty; the player may
+     show a longer length than the engine, because the last frame is held until you press stop.
 3. Pick a depth and press **Analyze**.
 
 For Android on the Mac, install Android Studio, start an emulator, and make sure `adb` is on
@@ -102,4 +108,6 @@ These were run on Windows on 2026-12-04:
 - the web UI and the desktop app, end to end, with an Android emulator
 - `recan-mcp`'s recording, with its path sent to the engine
 
-The macOS build and the iOS Simulator pane have not been run yet.
+On the Mac, on 2026-12-04: the desktop app, the iOS Simulator pane (device detection, **Live**,
+**Rec** into the queue), and **Analyze** on a 10 second recording. The Android pane has not been
+run on the Mac.

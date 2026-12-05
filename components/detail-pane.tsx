@@ -52,7 +52,8 @@ export function DetailPane({
   }
   const selectIssue = (issue: Issue) => {
     setActiveId(issue.id)
-    seek(issue.start)
+    // Land on the frame the box was measured on, so the outline is visible straight away.
+    seek(issue.regionAt ?? issue.start)
   }
 
   const keyState = useRef({ visible, activeId, time })

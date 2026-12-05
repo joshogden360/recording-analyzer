@@ -9,6 +9,13 @@ import type { Issue, VideoMeta } from '@/lib/analysis/types'
 const FRAME = 1 / 30
 const SPEEDS = [0.25, 0.5, 1, 2]
 
+// The box was measured on one screenshot (regionAt). The screen changes over the issue's span,
+// so only draw it while the video is still on (about) that frame.
+const REGION_WINDOW = 0.4
+
+export const regionVisibleAt = (issue: Issue, t: number) =>
+  !!issue.region && Math.abs(t - (issue.regionAt ?? issue.start)) <= REGION_WINDOW
+
 export const issueActiveAt = (issue: Issue, t: number) =>
   t >= issue.start - 0.05 && t <= (issue.end ?? issue.start + 2)
 
@@ -40,7 +47,7 @@ export function VideoPlayer({
   const ratio = meta && meta.width && meta.height ? meta.width / meta.height : 16 / 9
   const duration = meta?.duration || 1
   const enabled = !!url && !!meta
-  const region = activeIssue?.region && issueActiveAt(activeIssue, time) ? activeIssue.region : undefined
+  const region = activeIssue && regionVisibleAt(activeIssue, time) ? activeIssue.region : undefined
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

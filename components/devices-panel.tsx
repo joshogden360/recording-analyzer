@@ -54,7 +54,8 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
           {bridgeLabel}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col divide-y min-[150rem]:flex-row min-[150rem]:divide-x min-[150rem]:divide-y-0">
+      {/* Panes keep a floor height and the stack scrolls, rather than squeezing until their contents overlap. */}
+      <div className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto min-[150rem]:flex-row min-[150rem]:divide-x min-[150rem]:divide-y-0">
         {SLOTS.map((slot) => (
           <DeviceSlot
             key={slot.key}
@@ -215,7 +216,7 @@ function DeviceSlot({
         : 'disconnected'
 
   return (
-    <section aria-label={slot.label} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={slot.label} className="flex min-h-72 min-w-0 flex-1 shrink-0 basis-0 flex-col overflow-hidden">
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 px-2 py-1">
         <span className="shrink-0 px-1 text-xs font-medium">{slot.label}</span>
         {slot.kind && hasBridge && (
