@@ -1,13 +1,25 @@
 export async function captureWindow(): Promise<MediaStream> {
-  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Screen capture not supported in this browser')
+  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Screen capture is not supported here')
   try {
     return await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false })
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'NotAllowedError') {
-      throw new Error('Capture cancelled or blocked. In an embedded preview, open the app in its own tab.')
-    }
-    throw err
+    throw new Error(captureErrorMessage(err))
   }
+}
+
+const inDesktopApp = () => typeof window !== 'undefined' && !!window.__TAURI__
+
+/** A getDisplayMedia failure, said the way that is true for where the app is running. */
+export function captureErrorMessage(err: unknown): string {
+  if (!(err instanceof DOMException)) return err instanceof Error ? err.message : String(err)
+  if (err.name === 'NotAllowedError') {
+    return inDesktopApp()
+      ? 'No window was shared. Pick one in the macOS dialog. If the dialog never appears, allow Screen Recording for this app in System Settings, Privacy & Security, then restart it. To mirror Chrome without the dialog, use Live.'
+      : 'Capture was cancelled or blocked. In an embedded preview, open the app in its own tab.'
+  }
+  if (err.name === 'NotFoundError') return 'Nothing to capture was found.'
+  if (err.name === 'NotSupportedError') return 'This webview cannot capture windows. Use Live with Chrome instead.'
+  return err.message || err.name
 }
 
 const MIME_CANDIDATES = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']

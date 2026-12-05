@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use recan_devices::{Device, Kind, Recorder, Toolchain};
+use recan_devices::{Device, Kind, Recorder, Screencast, Toolchain};
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri::State;
 use tokio::sync::Mutex;
@@ -44,6 +44,11 @@ async fn stream_start(
     let id = state.next_stream.fetch_add(1, Ordering::Relaxed);
     let period = Duration::from_millis(1000 / u64::from(fps.unwrap_or(6).clamp(1, 15)));
     let task = tokio::spawn(async move {
+        if kind == Kind::Browser {
+            // Chrome pushes frames when the page changes, so there is nothing to poll.
+            stream_screencast(&device_id, &on_frame).await;
+            return;
+        }
         let mut tick = tokio::time::interval(period);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -62,6 +67,20 @@ async fn stream_start(
     Ok(id)
 }
 
+/// Forwards a tab's screencast, reconnecting if the connection drops while the pane is still open.
+async fn stream_screencast(device_id: &str, on_frame: &Channel) {
+    loop {
+        if let Ok(mut cast) = Screencast::open(device_id).await {
+            while let Some((jpeg, _)) = cast.next().await {
+                if on_frame.send(InvokeResponseBody::Raw(jpeg)).is_err() {
+                    return;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
 #[tauri::command]
 async fn stream_stop(state: State<'_, AppState>, stream_id: u32) -> CmdResult<()> {
     if let Some(task) = state.streams.lock().await.remove(&stream_id) {
@@ -76,6 +95,12 @@ async fn screenshot(kind: Kind, device_id: String) -> CmdResult<Response> {
         .await
         .map(Response::new)
         .map_err(err)
+}
+
+/// Starts the app's own Chrome (dedicated profile, debug port on localhost) if it is not running.
+#[tauri::command]
+async fn launch_browser(url: Option<String>) -> CmdResult<()> {
+    recan_devices::launch_browser(url.as_deref()).await.map_err(err)
 }
 
 #[tauri::command]
@@ -107,6 +132,7 @@ pub fn run() {
             stream_start,
             stream_stop,
             screenshot,
+            launch_browser,
             tap,
             record_start,
             record_stop,

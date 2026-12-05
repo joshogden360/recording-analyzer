@@ -16,6 +16,7 @@ use serde::Deserialize;
 enum Platform {
     Android,
     Ios,
+    Browser,
 }
 
 impl From<Platform> for Kind {
@@ -23,6 +24,7 @@ impl From<Platform> for Kind {
         match p {
             Platform::Android => Kind::Android,
             Platform::Ios => Kind::Ios,
+            Platform::Browser => Kind::Browser,
         }
     }
 }
@@ -31,7 +33,7 @@ impl From<Platform> for Kind {
 struct Target {
     /// Device kind, from `list_devices`.
     platform: Platform,
-    /// Device id (adb serial or simulator UDID), from `list_devices`.
+    /// Device id (adb serial, simulator UDID or Chrome tab id), from `list_devices`.
     id: String,
 }
 

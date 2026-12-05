@@ -6,8 +6,8 @@ issues with repro steps, suggested fixes and a box showing where each one is on 
 
 - **Web UI and desktop app** (`app/`, `components/`, `lib/`, `src-tauri/`): Next.js, wrapped in
   Tauri 2 for the desktop. The UI was built in v0.
-- **Device bridge** (`crates/devices`): `adb` for Android, and `xcrun simctl` for the iOS Simulator
-  (macOS only).
+- **Device bridge** (`crates/devices`): `adb` for Android, `xcrun simctl` for the iOS Simulator
+  (macOS only), and the Chrome DevTools protocol for browser tabs.
 - **`recan-mcp`** (`crates/mcp`): an MCP server on stdio, so an agent can see and drive the same
   devices and record them.
 - **Analysis engine** (`engine/`): Python. It sends the video to Gemini, checks what it found, and
@@ -68,9 +68,25 @@ your PATH. Start one from a terminal with
 Android pane, **Live** mirrors it and **Rec** uses `adb screenrecord`. Android stops recording by
 itself after 3 minutes, so keep Android recordings shorter than that.
 
-The **Browser** pane has no Rust side: **Window** asks the webview to capture a window and records
-it in the page. On the Mac the system "Share a Window" picker opens, and you choose the browser
-window there. Recordings from this pane are treated as desktop.
+The **Browser** pane mirrors Chrome the same way the phone panes mirror a device:
+
+- Press **Launch Chrome**. The app starts Chrome with `--remote-debugging-port=9333` on
+  `127.0.0.1` and its own profile (`~/Library/Application Support/Recording Analyzer/chrome-profile`
+  on a Mac; `%APPDATA%\Recording Analyzer\chrome-profile` on Windows; `~/.local/share/recording-analyzer/chrome-profile`
+  on Linux). It never uses your main profile. Chrome, Chromium, Edge and Brave are found
+  automatically.
+- The pane's list shows that Chrome's open tabs. A Chrome you started yourself with
+  `--remote-debugging-port=9222` is listed too. Chrome ignores the debug port on its default
+  profile, so use a separate `--user-data-dir`.
+- **Live** uses the DevTools `Page.startScreencast`, so it follows the page without polling.
+  Chrome only sends a frame when the page changes. A tab that is not showing sends none, so the
+  app brings a hidden tab forward (this raises Chrome's window).
+- **Rec** saves each frame with its arrival time and encodes them with `ffmpeg` at 10 fps, so the
+  MP4 lasts as long as the recording did. The MP4 joins the queue, and recordings from this pane
+  are treated as desktop.
+- **Window** is the fallback. It asks the webview to share a window, which opens the macOS
+  "Share a Window" picker. Choose the window there. If you cancel, the pane says so. If the
+  picker never opens, allow Screen Recording for the app in System Settings, Privacy & Security.
 
 ## Run it on Windows
 
@@ -117,6 +133,6 @@ These were run on Windows on 2026-12-04:
 
 On the Mac, on 2026-12-04: the desktop app, and **Analyze** on a 10 to 18 second recording from
 each of the iOS Simulator pane and the Android pane (detection, **Live**, **Rec** into the queue,
-boxes on the right frames). The Browser pane's recording and analysis were run in Chromium with a
-scripted screen feed in place of the picker; the system picker itself opens but has not been
+boxes on the right frames), and the Browser pane's Chrome source (**Launch Chrome**, tab list,
+**Live**, **Rec**, **Analyze**). The Browser pane's **Window** picker opens but has not been
 driven to the end.

@@ -4,15 +4,25 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::process::Child;
 use tokio::sync::Mutex;
 
+use crate::browser;
 use crate::process::{self, run};
 use crate::{recordings_dir, Error, Kind, Result};
 
+enum Backend {
+    /// A recorder process: `adb screenrecord` or `simctl io recordVideo`.
+    Process {
+        child: Child,
+        /// Android records on-device first; this is the path to pull afterwards.
+        remote: Option<String>,
+    },
+    /// Screencast frames collected from a Chrome tab and encoded on stop.
+    Browser(browser::Recording),
+}
+
 struct Active {
     kind: Kind,
-    child: Child,
+    backend: Backend,
     local: PathBuf,
-    /// Android records on-device first; this is the path to pull afterwards.
-    remote: Option<String>,
 }
 
 /// Tracks one in-progress screen recording per device.
@@ -55,7 +65,7 @@ impl Recorder {
                     "adb",
                     &["-s", id, "shell", "screenrecord", "--bit-rate", "8000000", &remote],
                 )?;
-                Active { kind, child, local, remote: Some(remote) }
+                Active { kind, backend: Backend::Process { child, remote: Some(remote) }, local }
             }
             Kind::Ios => {
                 let path = local.to_string_lossy().into_owned();
@@ -63,7 +73,11 @@ impl Recorder {
                     "xcrun",
                     &["simctl", "io", id, "recordVideo", "--codec=h264", "--force", &path],
                 )?;
-                Active { kind, child, local, remote: None }
+                Active { kind, backend: Backend::Process { child, remote: None }, local }
+            }
+            Kind::Browser => {
+                let recording = browser::Recording::start(id, local.clone()).await?;
+                Active { kind, backend: Backend::Browser(recording), local }
             }
         };
         active.insert(id.to_owned(), entry);
@@ -72,26 +86,29 @@ impl Recorder {
 
     /// Stops the recording and returns the local MP4 path.
     pub async fn stop(&self, id: &str) -> Result<PathBuf> {
-        let mut entry = self
+        let entry = self
             .active
             .lock()
             .await
             .remove(id)
             .ok_or_else(|| Error::NotRecording(id.to_owned()))?;
 
-        match entry.kind {
-            Kind::Android => {
+        match (entry.kind, entry.backend) {
+            (Kind::Android, Backend::Process { mut child, remote }) => {
                 // Signal the on-device recorder, not the local adb client, so the MP4 is finalized.
                 run("adb", &["-s", id, "shell", "pkill", "-INT", "screenrecord"]).await.ok();
-                wait_or_kill(&mut entry.child, Duration::from_secs(5)).await;
-                let remote = entry.remote.as_deref().unwrap_or_default();
+                wait_or_kill(&mut child, Duration::from_secs(5)).await;
+                let remote = remote.as_deref().unwrap_or_default();
                 let local = entry.local.to_string_lossy().into_owned();
                 run("adb", &["-s", id, "pull", remote, &local]).await?;
                 run("adb", &["-s", id, "shell", "rm", "-f", remote]).await.ok();
             }
-            Kind::Ios => {
-                process::interrupt(&entry.child)?;
-                wait_or_kill(&mut entry.child, Duration::from_secs(10)).await;
+            (_, Backend::Process { mut child, .. }) => {
+                process::interrupt(&child)?;
+                wait_or_kill(&mut child, Duration::from_secs(10)).await;
+            }
+            (_, Backend::Browser(recording)) => {
+                recording.finish().await?;
             }
         }
 
@@ -112,5 +129,6 @@ fn label(kind: Kind) -> &'static str {
     match kind {
         Kind::Android => "android",
         Kind::Ios => "ios",
+        Kind::Browser => "browser",
     }
 }

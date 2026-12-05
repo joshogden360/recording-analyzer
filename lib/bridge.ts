@@ -1,4 +1,4 @@
-export type DeviceKind = 'android' | 'ios'
+export type DeviceKind = 'android' | 'ios' | 'browser'
 
 export type BridgeDevice = {
   id: string
@@ -8,7 +8,7 @@ export type BridgeDevice = {
   state: string
 }
 
-export type Toolchain = { adb: boolean; simctl: boolean }
+export type Toolchain = { adb: boolean; simctl: boolean; chrome: boolean }
 
 type TauriChannel<T> = { onmessage: (message: T) => void }
 type TauriCore = {
@@ -55,3 +55,6 @@ export const nativeScreenshot = (kind: DeviceKind, deviceId: string) =>
 export const nativeRecordStart = (kind: DeviceKind, deviceId: string) =>
   core().invoke<void>('record_start', { kind, deviceId })
 export const nativeRecordStop = (deviceId: string) => core().invoke<ArrayBuffer>('record_stop', { deviceId })
+
+/** Starts the app's own Chrome (dedicated profile, debug port on localhost) if it is not already running. */
+export const launchBrowser = (url?: string) => core().invoke<void>('launch_browser', { url })

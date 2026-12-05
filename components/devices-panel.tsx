@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import useSWR from 'swr'
-import { Camera, Circle, Monitor, Radio, Square, X } from 'lucide-react'
+import useSWR, { useSWRConfig } from 'swr'
+import { Camera, Circle, Globe, Monitor, Radio, Square, X } from 'lucide-react'
 import {
   fetchDevices,
   fetchToolchain,
   getBridge,
+  launchBrowser,
   nativeRecordStart,
   nativeRecordStop,
   nativeScreenshot,
@@ -24,7 +25,7 @@ type SlotDef = { key: string; label: string; kind: DeviceKind | null }
 const SLOTS: SlotDef[] = [
   { key: 'android', label: 'Android', kind: 'android' },
   { key: 'ios', label: 'iOS Simulator', kind: 'ios' },
-  { key: 'browser', label: 'Browser', kind: null },
+  { key: 'browser', label: 'Browser', kind: 'browser' },
 ]
 
 type Source =
@@ -44,7 +45,7 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
 
   const bridgeLabel = !hasBridge
     ? 'browser · window capture only'
-    : `desktop · adb ${toolchain?.adb ? 'ok' : 'missing'} · simctl ${toolchain?.simctl ? 'ok' : 'n/a'}`
+    : `desktop · adb ${toolchain?.adb ? 'ok' : 'missing'} · simctl ${toolchain?.simctl ? 'ok' : 'n/a'} · chrome ${toolchain?.chrome ? 'ok' : 'missing'}`
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -61,7 +62,15 @@ export function DevicesPanel({ onCapture }: { onCapture: (file: File) => void })
             key={slot.key}
             slot={slot}
             hasBridge={hasBridge}
-            toolAvailable={slot.kind === 'android' ? !!toolchain?.adb : slot.kind === 'ios' ? !!toolchain?.simctl : false}
+            toolAvailable={
+              slot.kind === 'android'
+                ? !!toolchain?.adb
+                : slot.kind === 'ios'
+                  ? !!toolchain?.simctl
+                  : slot.kind === 'browser'
+                    ? !!toolchain?.chrome
+                    : false
+            }
             devices={devices.filter((d) => d.kind === slot.kind)}
             onCapture={onCapture}
           />
@@ -91,6 +100,7 @@ function DeviceSlot({
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const { mutate } = useSWRConfig()
   const videoRef = useRef<HTMLVideoElement>(null)
   const recorderRef = useRef<StreamRecorder | null>(null)
   const sourceRef = useRef(source)
@@ -157,8 +167,9 @@ function DeviceSlot({
     guard(async () => {
       if (!slot.kind || !deviceId) return
       teardown(source)
-      const streamId = await startStream(slot.kind, deviceId, 6, (png) =>
-        setFrameUrl(URL.createObjectURL(new Blob([png], { type: 'image/png' }))),
+      const mime = slot.kind === 'browser' ? 'image/jpeg' : 'image/png'
+      const streamId = await startStream(slot.kind, deviceId, 6, (img) =>
+        setFrameUrl(URL.createObjectURL(new Blob([img], { type: mime }))),
       )
       setSource({ type: 'native', deviceId, streamId })
     })
@@ -189,6 +200,12 @@ function DeviceSlot({
     })
   }
 
+  const launchChrome = () =>
+    guard(async () => {
+      await launchBrowser()
+      await mutate('devices')
+    })
+
   const snapshot = () =>
     guard(async () => {
       if (source.type === 'window' && videoRef.current) {
@@ -203,16 +220,28 @@ function DeviceSlot({
   const recording = recordingSince !== null
   const emptyText = (() => {
     if (slot.kind === null) return 'Capture a browser tab or window.'
-    if (!hasBridge) return 'Capture the emulator window, or run the desktop app for adb/simctl live view.'
-    if (!toolAvailable) return slot.kind === 'ios' ? 'simctl unavailable (macOS + Xcode only).' : 'adb not found on PATH.'
-    if (!devices.length) return slot.kind === 'ios' ? 'No booted simulator.' : 'No emulator or device attached.'
+    if (!hasBridge) {
+      return slot.kind === 'browser'
+        ? 'Capture a browser tab or window, or run the desktop app to mirror Chrome.'
+        : 'Capture the emulator window, or run the desktop app for adb/simctl live view.'
+    }
+    if (!toolAvailable) {
+      if (slot.kind === 'browser') return 'Chrome not found. Install Chrome, or use Window to share a window.'
+      return slot.kind === 'ios' ? 'simctl unavailable (macOS + Xcode only).' : 'adb not found on PATH.'
+    }
+    if (!devices.length) {
+      if (slot.kind === 'browser') return 'No Chrome with remote debugging. Press Launch Chrome, or use Window.'
+      return slot.kind === 'ios' ? 'No booted simulator.' : 'No emulator or device attached.'
+    }
     return 'Select a device and press Live.'
   })()
   const sourceText =
     source.type === 'window'
       ? `window · ${source.stream.getVideoTracks()[0]?.getSettings().width ?? '?'}×${source.stream.getVideoTracks()[0]?.getSettings().height ?? '?'}`
       : source.type === 'native'
-        ? `${slot.kind === 'ios' ? 'simctl' : 'adb'} · ${source.deviceId} · 6fps`
+        ? slot.kind === 'browser'
+          ? `chrome · ${source.deviceId.slice(0, 18)} · live`
+          : `${slot.kind === 'ios' ? 'simctl' : 'adb'} · ${source.deviceId} · 6fps`
         : 'disconnected'
 
   return (
@@ -237,13 +266,19 @@ function DeviceSlot({
           </select>
         )}
         <span className="flex-1" />
+        {slot.kind === 'browser' && hasBridge && toolAvailable && !devices.length && (
+          <button type="button" className={btn} onClick={launchChrome} disabled={busy} title="Start Chrome with remote debugging and its own profile">
+            <Globe className="size-3.5" aria-hidden />
+            Launch Chrome
+          </button>
+        )}
         {slot.kind && hasBridge && (
           <button type="button" className={btn} onClick={connectNative} disabled={!canNative || !deviceId || busy || recording}>
             <Radio className="size-3.5" aria-hidden />
             Live
           </button>
         )}
-        <button type="button" className={btn} onClick={connectWindow} disabled={busy || recording} title="Capture a window">
+        <button type="button" className={btn} onClick={connectWindow} disabled={busy || recording} title="Share a window with the system picker">
           <Monitor className="size-3.5" aria-hidden />
           Window
         </button>
