@@ -52,7 +52,7 @@ pnpm desktop
 ```
 
 The first `pnpm desktop` compiles the Rust side, which takes a few minutes. `pnpm desktop` also
-starts the Next.js dev server on port 3000, so nothing else may be using that port.
+starts the Next.js dev server on port 3417 (not 3000, which the Itemizer's server uses), so nothing else may be using that port.
 
 1. Open the Simulator (`open -a Simulator`) and boot a device.
 2. In the app, open **Devices** and use the iOS Simulator pane.
@@ -106,7 +106,7 @@ Then run `pnpm install` and `pnpm desktop` from the repo root.
 
 ## Without the desktop app
 
-Run `pnpm dev` and open `http://localhost:3000` to use the web UI. You can drop in recordings
+Run `pnpm dev` and open `http://localhost:3417` to use the web UI. You can drop in recordings
 and analyze them there. The device panes need the desktop app.
 
 ## For agents (MCP)

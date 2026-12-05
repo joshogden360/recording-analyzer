@@ -155,7 +155,7 @@ class OriginTest(unittest.TestCase):
     def test_defaults_take_the_dev_servers_and_the_desktop_app(self):
         old = os.environ.pop("VA_CORS_ORIGINS", None)
         try:
-            for origin in ("http://localhost:3000", "http://127.0.0.1:5173", "http://tauri.localhost",
+            for origin in ("http://localhost:3417", "http://localhost:3000", "http://127.0.0.1:5173", "http://tauri.localhost",
                            "https://tauri.localhost", "tauri://localhost"):
                 self.assertTrue(origin_allowed(origin), origin)
             for origin in ("http://tauri.localhost:8080", "http://evil.localhost", "tauri://evil",

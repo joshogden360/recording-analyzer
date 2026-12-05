@@ -29,8 +29,8 @@ MAX_UPLOAD = 2 * 1024 ** 3      # the Gemini Files API limit
 MAX_JSON = 1 << 20
 # The UI's dev servers, and the Recording Analyzer desktop app once built: Tauri 2 serves its pages from
 # http://tauri.localhost (https:// with useHttpsScheme) on Windows and tauri://localhost on macOS and Linux.
-# In development (pnpm desktop) the app shows the dev server, so it arrives as localhost:3000.
-DEFAULT_ORIGINS = ("http://localhost:3000,http://127.0.0.1:3000,"
+# In development (pnpm desktop) the app shows the dev server, so it arrives as localhost:3417 (3000 and 5173 are kept for other UIs).
+DEFAULT_ORIGINS = ("http://localhost:3417,http://127.0.0.1:3417,http://localhost:3000,http://127.0.0.1:3000,"
                    "http://localhost:5173,http://127.0.0.1:5173,"
                    "http://tauri.localhost,https://tauri.localhost,tauri://localhost")
 EVIDENCE_RE = re.compile(r"^[A-Za-z0-9_-]+\.jpg$")

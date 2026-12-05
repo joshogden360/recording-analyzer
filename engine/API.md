@@ -133,7 +133,7 @@ Every error is `{ "error": "..." }`, plus `details` (the validation errors) on `
 
 The server listens on 127.0.0.1 only and has no login, so it trusts only these callers:
 
-- Browser pages from `VA_CORS_ORIGINS` (comma-separated; default `localhost:3000` and `:5173`
+- Browser pages from `VA_CORS_ORIGINS` (comma-separated; default `localhost:3417`, `:3000` and `:5173`
   on `localhost` and `127.0.0.1`, and the Recording Analyzer desktop app once built:
   `http://tauri.localhost` and `https://tauri.localhost` on Windows, `tauri://localhost` on macOS
   and Linux). One `*` may stand for one DNS label: `https://*.example.app`. Chromium browsers let

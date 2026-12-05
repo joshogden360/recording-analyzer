@@ -130,7 +130,7 @@ DATA_DIR/                       %USERPROFILE%\.openclaw\workspace\data\video_ana
 | `VA_DATA_DIR` | `~/.openclaw/workspace/data/video_analysis` | Where jobs and uploads live |
 | `VA_FFMPEG`, `VA_FFPROBE` | found on PATH | ffmpeg and ffprobe |
 | `VA_KEEP_UPLOADS` | `1` | `0` deletes the video from the Files API after each run (the next run uploads it again) |
-| `VA_CORS_ORIGINS` | localhost:3000 and :5173, and the desktop app (`tauri.localhost`, `tauri://localhost`) | Browser pages allowed to call the API |
+| `VA_CORS_ORIGINS` | localhost:3417, :3000 and :5173, and the desktop app (`tauri.localhost`, `tauri://localhost`) | Browser pages allowed to call the API |
 | `VA_ALLOWED_ROOTS` | your home folder, and the desktop app's recordings folder | Folders the API may read videos from by path (`;`-separated) |
 | `VA_LOCATE_MODEL` | `gemini-3.8-flash` | The model that marks on-screen areas |
 
@@ -151,7 +151,7 @@ The UI is now the Recording Analyzer, which also runs as a desktop app (Tauri 2,
 with Android, iOS Simulator and Browser panes whose recordings join the queue. The same drop-in
 serves it; the engine already allows the app's origins and reads its recordings:
 
-- Under `pnpm desktop` the window shows the dev server, so calls come from `localhost:3000`. The
+- Under `pnpm desktop` the window shows the dev server, so calls come from `localhost:3417`. The
   built app calls from `http://tauri.localhost` (Windows) or `tauri://localhost` (macOS, Linux).
   Both are allowed by default. The app's CSP is off; if one is added, it needs
   `connect-src http://127.0.0.1:8765`.
