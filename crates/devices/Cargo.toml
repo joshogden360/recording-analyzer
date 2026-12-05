@@ -1,0 +1,15 @@
+[package]
+name = "recan-devices"
+description = "Android emulator and iOS Simulator control via adb and simctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
