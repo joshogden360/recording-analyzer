@@ -1,0 +1,907 @@
+{
+ "schema_version": "1",
+ "job_id": "20261204-161649-ee97df",
+ "created_at": "2026-12-05T00:30:39+00:00",
+ "video": {
+  "name": "2026-12-04_13-11-16.mp4",
+  "path": "2026-12-04_13-11-16.mp4",
+  "size_bytes": 326622588,
+  "duration_s": 2160.083,
+  "width": 1914,
+  "height": 1040,
+  "fps": 29.553,
+  "orientation": "landscape",
+  "audio": {
+   "present": true,
+   "silent": true,
+   "peak_db": -91.0
+  },
+  "range_s": [
+   0.0,
+   2160.083
+  ]
+ },
+ "device": {
+  "type": "desktop",
+  "source": "auto",
+  "reason": "landscape 1914×1040",
+  "observed": "Windows desktop (1914x1040 landscape) viewing localhost:3001 in an embedded Chromium preview pane inside Claude Desktop and in Microsoft Edge, alongside the Notion desktop app."
+ },
+ "settings": {
+  "depth": "balanced",
+  "device": "desktop",
+  "focus": [
+   "visual",
+   "layout",
+   "state",
+   "error",
+   "ux",
+   "perf",
+   "a11y",
+   "copy"
+  ],
+  "context": "The Itemizer: a home-inventory, QR-label and digital-twin web app (shown on screen as HomeOps HUD) running at localhost:3001. The developer is walking through setup, capture, the digital twin, labels and the recorder studio to find what is broken.",
+  "start_s": 0.0,
+  "end_s": 2160.083,
+  "model": "gemini-4-neon",
+  "fps": 1.0,
+  "verify": true,
+  "verify_model": "gemini-4-hydrogen",
+  "verify_fps": 2.0,
+  "clips": 6
+ },
+ "summary": "This 36-minute walkthrough tested HomeOps HUD (The Itemizer) at localhost:3001 across onboarding setup, Command/Capture/Twin/Labels/Studio workspaces, Itemizer photo triage, Marketplace, Agent chat/search, Tally-to-Notion feedback sync, theme switching, and space reset. Core flows that work include loading pre-built scenarios, navigating top-level workspaces, uploading and AI-processing photos in Itemizer, swiping to commit items, chatting with the Gemini Agent, submitting the Tally onboarding survey to Notion, and resetting a space via Data & Privacy. However, the app has pervasive blockers and state bugs: microphone and camera capture fail with permission-denied or device-in-use errors, label and template previews fail with non-functional RETRY buttons, item counts disagree across Explorer, Inventory, Digital Twin, Marketplace, and the status bar, Digital Twin renders stale hotel nodes for a storage unit and upside-down text in 3D Overview, Recorder Studio and Marketplace Board are server-disabled, account dropdown actions are frequently unresponsive, and Light theme leaves multiple panels dark with unreadable dark text. Overall, the app is an early prototype with working AI chat and photo-processing pipelines but significant state synchronization, media-capture, rendering, and theming defects that block end-to-end inventory and labeling workflows.",
+ "counts": {
+  "critical": 2,
+  "major": 35,
+  "minor": 43,
+  "info": 13
+ },
+ "flows": [
+  {
+   "name": "Accept Tester Access modal",
+   "start_s": 0.0,
+   "end_s": 86.0,
+   "outcome": "completed",
+   "note": "User accepted the policy dialog and entered HOMEOPS.SETUP Step 1 (SPACE)."
+  },
+  {
+   "name": "Test account dropdown menu on Setup screen",
+   "start_s": 121.0,
+   "end_s": 156.0,
+   "outcome": "failed",
+   "note": "Manage Household, Settings, and Sign Out all closed the dropdown with no action."
+  },
+  {
+   "name": "Describe space by voice on Setup screen",
+   "start_s": 169.0,
+   "end_s": 170.0,
+   "outcome": "failed",
+   "note": "Clicking the voice card immediately triggered a bare Permission denied error banner."
+  },
+  {
+   "name": "Open HUD in Microsoft Edge and test live session, camera, and account menu",
+   "start_s": 182.0,
+   "end_s": 219.0,
+   "outcome": "failed",
+   "note": "Live session auto-started and ignored the Stop button, Settings/Sign Out did nothing, and enabling the Logitech BRIO camera failed with Camera error: Device in use."
+  }
+ ],
+ "issues": [
+  {
+   "id": "ISS-01",
+   "title": "Connect Agent mic button fails with permission denied and no inline feedback",
+   "severity": "critical",
+   "category": "error",
+   "confidence": "high",
+   "screen": "COMMAND - CONTROLS / TRANSCRIPT",
+   "start_s": 630.0,
+   "end_s": 644.0,
+   "occurrences": [
+    {
+     "start_s": 630.0,
+     "end_s": 644.0,
+     "note": "Clicked twice at 10:30-10:31 and 10:35-10:36; Transcript appended mic permission error each time."
+    },
+    {
+     "start_s": 810.0,
+     "end_s": 2081.0,
+     "note": "Repeated mic permission errors persist in Transcript while CONTROLS remains OFFLINE."
+    }
+   ],
+   "description": "Clicking the Connect Agent microphone button in CONTROLS repeatedly fails by logging '-- MIC ERROR: PERMISSION DENIED --' in TRANSCRIPT while leaving the status OFFLINE with no browser permission prompt or inline recovery guidance.",
+   "expected": "Clicking Connect Agent should request microphone access or display a clear inline prompt explaining how to grant microphone permission.",
+   "actual": "TRANSCRIPT appends -- MIC ERROR: PERMISSION DENIED -- on every click while CONTROLS remains OFFLINE with no inline error banner or recovery instructions.",
+   "repro_steps": [
+    "Launch into the main COMMAND workspace.",
+    "Open the CAMERA tab or remain in COMMAND.",
+    "Click the microphone (Connect Agent) button in the bottom-left CONTROLS panel twice."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Connect Agent",
+     "-- MIC ERROR: PERMISSION DENIED --",
+     "OFFLINE"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-01.jpg",
+    "frame_t": 632.0
+   },
+   "region": {
+    "x": 0.237,
+    "y": 0.708,
+    "w": 0.615,
+    "h": 0.205
+   },
+   "suggested_fix": "Surface an inline permission-denied callout near CONTROLS with browser/embedded-host permission recovery guidance instead of logging only to TRANSCRIPT.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "At 10:30 and 10:36, clicking the Connect Agent microphone button in CONTROLS appends '-- MIC ERROR: PERMISSION DENIED --' in TRANSCRIPT while CONTROLS remains OFFLINE with no permission prompt or inline error banner."
+   }
+  },
+  {
+   "id": "ISS-02",
+   "title": "Camera toggle button fails with permission denied and keeps sensor offline",
+   "severity": "critical",
+   "category": "error",
+   "confidence": "high",
+   "screen": "COMMAND - CONTROLS / CAMERA",
+   "start_s": 640.0,
+   "end_s": 694.0,
+   "occurrences": [
+    {
+     "start_s": 640.0,
+     "end_s": 694.0,
+     "note": "Clicking camera toggle logged camera permission denied and kept CAMERA offline."
+    },
+    {
+     "start_s": 810.0,
+     "end_s": 2081.0,
+     "note": "CAMERA viewport stays stuck on OPTICAL SENSOR OFFLINE and STANDBY across subsequent visits including 24:13."
+    }
+   ],
+   "description": "Clicking the Start Camera button in CONTROLS logs a permission denied error only in TRANSCRIPT with no inline guidance and leaves the CAMERA viewport stuck on OPTICAL SENSOR OFFLINE.",
+   "expected": "Clicking the camera toggle should prompt for camera permission and start the video feed, or display clear inline instructions to unblock camera access.",
+   "actual": "TRANSCRIPT logs -- CAMERA ERROR: PERMISSION DENIED --, CONTROLS stays NO VIDEO, and CAMERA remains OPTICAL SENSOR OFFLINE with no inline guidance.",
+   "repro_steps": [
+    "In COMMAND, open the CAMERA tab.",
+    "Click the crossed-out camera icon in the CONTROLS panel."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "-- CAMERA ERROR: PERMISSION DENIED --",
+     "OPTICAL SENSOR OFFLINE",
+     "INITIALIZE VIDEO FEED TO BEGIN SCANNING ENVIRONMENT",
+     "NO VIDEO",
+     "STANDBY"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-02.jpg",
+    "frame_t": 641.0
+   },
+   "region": {
+    "x": 0.638,
+    "y": 0.887,
+    "w": 0.119,
+    "h": 0.018
+   },
+   "suggested_fix": "Check getUserMedia permission handling in the embedded browser context and display an inline recovery banner in the CAMERA viewport on NotAllowedError.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "At 10:40, clicking the crossed-out camera button in CONTROLS logs '-- CAMERA ERROR: PERMISSION DENIED --' in TRANSCRIPT without showing a permission prompt or inline guidance, leaving CONTROLS on NO VIDEO and the viewport on OPTICAL SENSOR OFFLINE for the rest of the clip."
+   }
+  },
+  {
+   "id": "ISS-03",
+   "title": "Manage Household menu item does nothing on Setup screen",
+   "severity": "major",
+   "category": "state",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP (1 SPACE) - Profile Dropdown",
+   "start_s": 139.0,
+   "end_s": 143.0,
+   "occurrences": [
+    {
+     "start_s": 139.0,
+     "end_s": 143.0,
+     "note": "Clicked at 02:19 and retried at 02:22; menu closed immediately both times."
+    }
+   ],
+   "description": "Clicking Manage Household in the top-right account dropdown on HOMEOPS.SETUP closes the menu without navigating or opening any household management dialog.",
+   "expected": "Clicking Manage Household should open household management settings or modal.",
+   "actual": "The dropdown closes immediately with no navigation, dialog, or feedback.",
+   "repro_steps": [
+    "Open HOMEOPS.SETUP Step 1 (SPACE).",
+    "Click the J avatar button in the top-right header.",
+    "Click Manage Household."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Alex",
+     "user@example.com",
+     "Sample Household",
+     "Manage Household",
+     "HOMEOPS.SETUP",
+     "Owner"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-03.jpg",
+    "frame_t": 139.0
+   },
+   "region": {
+    "x": 0.886,
+    "y": 0.261,
+    "w": 0.065,
+    "h": 0.022
+   },
+   "suggested_fix": "Wire the Manage Household click handler on the Setup header menu to open the Settings modal on the Household tab or hide the item until setup finishes.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "At 02:19 and again at 02:22, the user clicks Manage Household in the top-right account dropdown on the HOMEOPS.SETUP screen, and both times the dropdown simply closes without navigating or opening any modal."
+   }
+  },
+  {
+   "id": "ISS-04",
+   "title": "Settings menu item does nothing on Setup screen",
+   "severity": "major",
+   "category": "state",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP - Profile Dropdown",
+   "start_s": 145.0,
+   "end_s": 147.0,
+   "occurrences": [
+    {
+     "start_s": 145.0,
+     "end_s": 147.0,
+     "note": "Clicked Settings during initial onboarding; menu closed with no effect."
+    },
+    {
+     "start_s": 2085.0,
+     "end_s": 2092.0,
+     "note": "Clicked Settings twice at 34:45 and 34:51 after Reset & Re-setup; menu closed with no effect both times."
+    }
+   ],
+   "description": "Clicking Settings in the top-right profile dropdown on HOMEOPS.SETUP closes the menu without opening a Settings modal or screen.",
+   "expected": "Clicking Settings should open the Settings modal.",
+   "actual": "The dropdown closes immediately and nothing opens.",
+   "repro_steps": [
+    "On HOMEOPS.SETUP, click the J avatar button in the top-right header.",
+    "Click Settings in the dropdown menu."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Settings",
+     "HOMEOPS.SETUP"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-04.jpg",
+    "frame_t": 145.0
+   },
+   "region": {
+    "x": 0.888,
+    "y": 0.292,
+    "w": 0.036,
+    "h": 0.021
+   },
+   "suggested_fix": "Mount the Settings modal (or bind its open callback) inside the HOMEOPS.SETUP layout so the header menu handler works on the setup route.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "At 02:25, the user clicks the Settings item in the top-right profile dropdown on HOMEOPS.SETUP, and the menu immediately closes by 02:26 without opening any Settings modal or view."
+   }
+  },
+  {
+   "id": "ISS-05",
+   "title": "Sign Out menu item does nothing on Setup screen",
+   "severity": "major",
+   "category": "state",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP (1 SPACE) - Profile Dropdown",
+   "start_s": 148.0,
+   "end_s": 157.0,
+   "occurrences": [
+    {
+     "start_s": 148.0,
+     "end_s": 157.0,
+     "note": "First click closed menu while user stayed signed in."
+    },
+    {
+     "start_s": 155.0,
+     "end_s": 156.0,
+     "note": "Second click again closed menu while user stayed signed in."
+    }
+   ],
+   "description": "Clicking Sign Out in the top-right account dropdown on HOMEOPS.SETUP closes the dropdown without signing the user out.",
+   "expected": "Clicking Sign Out should terminate the current session and return the user to a signed-out/login screen.",
+   "actual": "The dropdown closes and the user remains signed in as Alex (J avatar persists).",
+   "repro_steps": [
+    "On HOMEOPS.SETUP, click the J avatar button in the top-right header.",
+    "Click Sign Out."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Sign Out",
+     "Alex",
+     "HOMEOPS.SETUP"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-05.jpg",
+    "frame_t": 150.0
+   },
+   "region": {
+    "x": 0.882,
+    "y": 0.323,
+    "w": 0.109,
+    "h": 0.037
+   },
+   "suggested_fix": "Bind the Sign Out click handler in the Setup header account dropdown to the auth sign-out action (or disable it with a clear dev-mode indicator).",
+   "verification": {
+    "status": "confirmed",
+    "reason": "The user clicks Sign Out in the profile dropdown at 02:30 and again at 02:36, and both times the dropdown simply closes while the user remains signed in as Alex on the HOMEOPS.SETUP screen."
+   }
+  },
+  {
+   "id": "ISS-38",
+   "title": "Very low-contrast text on Setup voice bar, sidebar empty state, and inactive steps",
+   "severity": "minor",
+   "category": "a11y",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP",
+   "start_s": 86.0,
+   "end_s": 140.0,
+   "occurrences": [
+    {
+     "start_s": 86.0,
+     "end_s": 140.0,
+     "note": "Affected bottom prompts across Steps 1–3, sidebar empty labels, and inactive stepper items."
+    }
+   ],
+   "description": "On HOMEOPS.SETUP, the bottom voice prompt, sidebar empty-state labels and counters, and inactive header steps render in very dark gray on a near-black background, making them barely legible.",
+   "expected": "Helper prompts, empty-state labels, and inactive stepper items should meet WCAG AA contrast ratios.",
+   "actual": "Bottom voice prompts, sidebar counters (0 floors, 0 areas, Waiting for name...), and inactive steps (2 STRUCTURE, 3 LAUNCH) are barely legible.",
+   "repro_steps": [
+    "Open HOMEOPS.SETUP after accepting Tester Access.",
+    "Inspect the bottom bar prompt, left PROPERTY sidebar empty state, and top-right stepper."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Tap mic — tell me about your space",
+     "Tap mic — describe floors and rooms",
+     "Review your space, then launch",
+     "0 floors",
+     "0 areas",
+     "Waiting for name...",
+     "2 STRUCTURE",
+     "3 LAUNCH",
+     "Start by naming your space"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-38.jpg",
+    "frame_t": 90.0
+   },
+   "region": {
+    "x": 0.313,
+    "y": 0.887,
+    "w": 0.118,
+    "h": 0.047
+   },
+   "suggested_fix": "Lighten muted text tokens on dark surfaces in HOMEOPS.SETUP to achieve at least 4.5:1 contrast.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "Once the tester modal is dismissed at 01:26, the HOMEOPS.SETUP screen displays multiple secondary text elements—including the bottom voice prompt, sidebar empty-state labels and counters, and inactive stepper items—in very dark gray against a near-black background with extremely low contrast."
+   }
+  },
+  {
+   "id": "ISS-39",
+   "title": "Sign Out menu item has extremely low contrast in profile dropdown",
+   "severity": "minor",
+   "category": "a11y",
+   "confidence": "high",
+   "screen": "Profile Dropdown (Setup & HUD)",
+   "start_s": 122.0,
+   "end_s": 156.0,
+   "occurrences": [
+    {
+     "start_s": 122.0,
+     "end_s": 156.0,
+     "note": "Barely legible on HOMEOPS.SETUP, especially on hover at 02:29-02:30."
+    },
+    {
+     "start_s": 194.0,
+     "end_s": 200.0,
+     "note": "Same dark-red-on-dark-gray contrast issue in Edge HUD dropdown, especially on hover at 03:16-03:17."
+    }
+   ],
+   "description": "Inside the account profile dropdown menu, the Sign Out item is styled in dark red over a dark gray background and becomes nearly invisible on hover.",
+   "expected": "Destructive menu items like Sign Out should use a bright, high-contrast red/coral text color against dark menu surfaces.",
+   "actual": "Sign Out renders in dark red on dark gray and loses legibility further when hovered.",
+   "repro_steps": [
+    "Click the account avatar button in the top-right header on Setup or HUD.",
+    "Hover over Sign Out in the dropdown."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Sign Out"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-39.jpg",
+    "frame_t": 150.0
+   },
+   "region": {
+    "x": 0.882,
+    "y": 0.323,
+    "w": 0.11,
+    "h": 0.035
+   },
+   "suggested_fix": "Change the Sign Out menu text token to a lighter red (e.g., #f87171) with a contrasting hover background.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "When the user opens the profile dropdown at 02:02 and later hovers over Sign Out at 02:29-02:30 and 02:36, the dark red text has very low contrast against the dark gray menu and becomes even harder to read against the lighter gray hover background."
+   }
+  },
+  {
+   "id": "ISS-40",
+   "title": "Clipped UI strip peeks out above top-left border of Setup bottom panel",
+   "severity": "minor",
+   "category": "layout",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP",
+   "start_s": 170.0,
+   "end_s": 224.0,
+   "occurrences": [
+    {
+     "start_s": 170.0,
+     "end_s": 224.0,
+     "note": "Appeared immediately after the voice Permission denied error and shifted upward with the panel border as floors were added."
+    }
+   ],
+   "description": "Immediately after clicking Or describe by voice triggers a Permission denied error, a small dark UI strip with vertically clipped content protrudes above the top-left border of the bottom panel above NAME YOUR SPACE.",
+   "expected": "No clipped or partially hidden element should protrude above the bottom panel border.",
+   "actual": "A small vertically clipped strip sticks out above NAME YOUR SPACE and later moves upward above FLOOR as inputs are added.",
+   "repro_steps": [
+    "On HOMEOPS.SETUP Step 1, click Or describe by voice.",
+    "Inspect the top-left border of the bottom panel above NAME YOUR SPACE, then advance to Step 2."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "NAME YOUR SPACE",
+     "FLOOR",
+     "Permission denied",
+     "Or describe by voice"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-40.jpg",
+    "frame_t": 174.0
+   },
+   "region": {
+    "x": 0.313,
+    "y": 0.744,
+    "w": 0.07,
+    "h": 0.011
+   },
+   "suggested_fix": "Inspect the absolute-positioned status/voice badge attached to the Setup bottom panel container and fix its overflow/z-index or hide it when empty.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "When the user clicks Or describe by voice and triggers the Permission denied message at 02:50, a small dark UI strip with vertically clipped content immediately appears protruding above the top-left border of the bottom panel right above NAME YOUR SPACE. It remains visible until a second browser tab covers the window at 03:08 and is still there when that tab is closed from 03:39 to 03:44."
+   }
+  },
+  {
+   "id": "ISS-81",
+   "title": "Inconsistent app branding and mobile wording in Tester Access modal",
+   "severity": "info",
+   "category": "copy",
+   "confidence": "high",
+   "screen": "HomeOps.HUD — Tester Access",
+   "start_s": 0.0,
+   "end_s": 54.0,
+   "occurrences": [
+    {
+     "start_s": 0.0,
+     "end_s": 54.0,
+     "note": "Mixed HomeOps.HUD, HomeOps HUD, and HOMEOPS VITRINE branding, plus By tapping Accept on desktop."
+    }
+   ],
+   "description": "The Tester Access modal uses inconsistent branding (HomeOps.HUD vs. HomeOps HUD in the browser tab) and touch-centric copy (By tapping Accept) that does not match the button label (I UNDERSTAND · ACCEPT & CONTINUE).",
+   "expected": "App branding should be consistent across modals, tabs, and headers, and consent copy should reference the exact button label and platform-neutral wording.",
+   "actual": "Modal says HomeOps.HUD — Tester Access and By tapping Accept you agree to the terms below above a button labeled I UNDERSTAND · ACCEPT & CONTINUE.",
+   "repro_steps": [
+    "Open localhost:3001 before accepting the Tester Access policy modal.",
+    "Read the modal title, body copy, and accept button label."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "HomeOps.HUD — Tester Access",
+     "HomeOps HUD",
+     "HOMEOPS VITRINE",
+     "By tapping Accept you agree to the terms below",
+     "I UNDERSTAND · ACCEPT & CONTINUE",
+     "HOMEOPS SETUP"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-81.jpg",
+    "frame_t": 0.0
+   },
+   "region": {
+    "x": 0.459,
+    "y": 0.223,
+    "w": 0.222,
+    "h": 0.622
+   },
+   "suggested_fix": "Standardize the product name across all surfaces and update the consent copy to match the button label with platform-neutral wording.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "The Tester Access modal remains open throughout the clip and shows HomeOps.HUD instead of HomeOps HUD as in the browser tab, while the background header actually reads HOMEOPS SETUP rather than HOMEOPS VITRINE. Additionally, the copy instructs users with touch-centric wording (By tapping Accept) that does not match the button label (I UNDERSTAND · ACCEPT & CONTINUE)."
+   }
+  },
+  {
+   "id": "ISS-82",
+   "title": "Desktop Setup copy uses mobile wording and overly bright scenario placeholder",
+   "severity": "info",
+   "category": "copy",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "start_s": 86.0,
+   "end_s": 140.0,
+   "occurrences": [
+    {
+     "start_s": 86.0,
+     "end_s": 140.0,
+     "note": "Used one tap and Tap mic on desktop, and a bright Eden Roc Hotel - Room 140 placeholder."
+    }
+   ],
+   "description": "Setup copy on desktop uses mobile phrasing ('in one tap', 'Tap mic'), and the NAME YOUR SPACE input placeholder ('Eden Roc Hotel - Room 140') is styled brightly enough to look pre-filled while differing from the card title 'Eden Roc Miami Beach - Room 140'.",
+   "expected": "Desktop copy should use platform-neutral verbs and muted generic placeholders that do not look pre-filled.",
+   "actual": "Reads Load a pre-built scenario in one tap, then customize. and Tap mic — tell me about your space, with a bright scenario-specific placeholder.",
+   "repro_steps": [
+    "Open HOMEOPS.SETUP Step 1 on desktop.",
+    "Read the subtitle, bottom bar prompt, and NAME YOUR SPACE input field."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "Load a pre-built scenario in one tap, then customize.",
+     "Tap mic — tell me about your space",
+     "NAME YOUR SPACE",
+     "Eden Roc Hotel - Room 140",
+     "Eden Roc Miami Beach - Room 140"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-82.jpg",
+    "frame_t": 90.0
+   },
+   "region": {
+    "x": 0.313,
+    "y": 0.219,
+    "w": 0.551,
+    "h": 0.71
+   },
+   "suggested_fix": "Replace tap with click/select (or platform-neutral phrasing) and lower placeholder opacity with a generic example string.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "From 01:26 onward, the HOMEOPS.SETUP screen displays mobile-oriented phrasing ('in one tap' and 'Tap mic') on desktop, and the NAME YOUR SPACE field shows a bright 'Eden Roc Hotel - Room 140' placeholder while the sidebar still indicates 'Waiting for name...'."
+   }
+  },
+  {
+   "id": "ISS-83",
+   "title": "LOAD SCENARIO actions are vertically misaligned across the three scenario cards",
+   "severity": "info",
+   "category": "layout",
+   "confidence": "high",
+   "screen": "HOMEOPS.SETUP",
+   "start_s": 86.0,
+   "end_s": 140.0,
+   "occurrences": [
+    {
+     "start_s": 86.0,
+     "end_s": 140.0,
+     "note": "Eden Roc card had LOAD SCENARIO near the bottom while Topanga and StorQuest had it higher with dead space below."
+    }
+   ],
+   "description": "In CHOOSE A STARTING SCENARIO, the LOAD SCENARIO action sits near the bottom of the 2-floor Eden Roc card while floating higher up with empty space underneath on the 1-floor Topanga and StorQuest cards.",
+   "expected": "All three scenario cards should pin their LOAD SCENARIO call-to-action to the same bottom baseline.",
+   "actual": "LOAD SCENARIO links sit at uneven vertical heights across the three cards.",
+   "repro_steps": [
+    "Open HOMEOPS.SETUP Step 1.",
+    "Compare the vertical alignment of LOAD SCENARIO across the three scenario cards."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "CHOOSE A STARTING SCENARIO",
+     "LOAD SCENARIO",
+     "Eden Roc Miami Beach - Room 140",
+     "Topanga 302 Apartment",
+     "StorQuest Off-Site Storage",
+     "HOMEOPS.SETUP"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-83.jpg",
+    "frame_t": 90.0
+   },
+   "region": {
+    "x": 0.401,
+    "y": 0.348,
+    "w": 0.502,
+    "h": 0.176
+   },
+   "suggested_fix": "Make each scenario card a flex column with justify-between (or mt-auto on the LOAD SCENARIO footer) to align CTAs across cards.",
+   "verification": {
+    "status": "confirmed",
+    "reason": "After the access modal is dismissed at 01:26, the three scenario cards under CHOOSE A STARTING SCENARIO clearly display their LOAD SCENARIO links at uneven vertical positions, with the two 1-floor cards leaving empty space below the link compared to the 2-floor card."
+   }
+  },
+  {
+   "id": "ISS-10",
+   "title": "Account dropdown in main HUD fails to close on outside click",
+   "severity": "major",
+   "category": "state",
+   "confidence": "low",
+   "screen": "HomeOps HUD (DIGITAL TWIN) - Account Menu",
+   "start_s": 198.0,
+   "end_s": 202.0,
+   "occurrences": [
+    {
+     "start_s": 198.0,
+     "end_s": 202.0,
+     "note": "Clicking on canvas and CONTROLS failed to dismiss the menu until clicking the CAMERA tab at 03:21."
+    }
+   ],
+   "description": "When the Alex DEV account dropdown is open in the Edge HUD, clicking outside the menu on the canvas or CONTROLS panel does not dismiss it.",
+   "expected": "Clicking anywhere outside the open account dropdown should immediately close the menu.",
+   "actual": "The dropdown stays open over the HUD until the user clicks the CAMERA workspace tab.",
+   "repro_steps": [
+    "Open the main HUD in Edge and click Alex DEV to open the account dropdown.",
+    "Click on the Digital Twin canvas or CONTROLS panel."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "J Alex DEV",
+     "Settings",
+     "Sign Out",
+     "CAMERA",
+     "Alex",
+     "DEV",
+     "CONTROLS"
+    ],
+    "narration": [],
+    "frame": "evidence/ISS-10.jpg",
+    "frame_t": 200.0
+   },
+   "region": {
+    "x": 0.816,
+    "y": 0.118,
+    "w": 0.113,
+    "h": 0.196
+   },
+   "suggested_fix": "Attach a document-level mousedown/pointerdown outside-click listener or modal backdrop to dismiss the account popover reliably.",
+   "verification": {
+    "status": "uncertain",
+    "reason": "The Alex DEV account dropdown stays open while the cursor moves over the mute and Disconnect controls from 03:18 to 03:21 and closes when CAMERA is clicked at 03:22, but without audio or click indicators it cannot be verified whether the user actually clicked on the CONTROLS panel before clicking CAMERA."
+   }
+  }
+ ],
+ "dismissed": [
+  {
+   "id": "DIS-01",
+   "title": "Adjusted crop box in Itemizer does not visibly update the item card preview",
+   "severity": "major",
+   "category": "state",
+   "confidence": "medium",
+   "screen": "ITEMIZER (ADJUST CROP)",
+   "start_s": 1280.0,
+   "end_s": 1286.0,
+   "occurrences": [
+    {
+     "start_s": 1280.0,
+     "end_s": 1286.0,
+     "note": "After dragging W and H sliders to enlarge the crop box and closing ADJUST CROP, card 6/32 showed the exact same preview and inset highlight."
+    }
+   ],
+   "description": "After widening and heightening the crop rectangle in ADJUST CROP and returning to item card 6/32, the card's cropped thumbnail and inset highlight remain completely unchanged.",
+   "expected": "Applying an updated crop rectangle should update the item card's cropped preview image and inset bounding box.",
+   "actual": "Both the main preview image and inset crop highlight on card 6/32 remain identical to before editing.",
+   "repro_steps": [
+    "In ITEMIZER, click the edit pencil on card 6/32 and click CROP.",
+    "Drag the W and H sliders in ADJUST CROP to enlarge the crop rectangle.",
+    "Apply/close ADJUST CROP and inspect the preview on card 6/32."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "CROP",
+     "ADJUST CROP",
+     "W",
+     "H",
+     "ZOOM",
+     "APPLY",
+     "CANCEL"
+    ],
+    "narration": [],
+    "frame": "evidence/DIS-01.jpg",
+    "frame_t": 1281.0
+   },
+   "region": null,
+   "suggested_fix": "Ensure APPLY persists the updated bounding box coordinates and triggers a re-render/cache-bust of the cropped item preview on the triage card.",
+   "verification": {
+    "status": "refuted",
+    "reason": "After adjusting the W and H sliders in ADJUST CROP, the user moves the cursor directly onto CANCEL rather than APPLY between 21:20 and 21:21 to close the crop view. Because the crop edit was canceled, item card 6/32 retaining its previous thumbnail and inset highlight is intended behavior."
+   }
+  },
+  {
+   "id": "DIS-02",
+   "title": "Center panel tab label ITEMIZER is clipped on initial Edge load",
+   "severity": "minor",
+   "category": "layout",
+   "confidence": "high",
+   "screen": "HomeOps HUD (HOMEOPS VITRINE)",
+   "start_s": 191.0,
+   "end_s": null,
+   "occurrences": [
+    {
+     "start_s": 191.0,
+     "end_s": null,
+     "note": "Fifth tab label cut off as ITE... against the right edge of the center panel."
+    }
+   ],
+   "description": "When loading the main HUD in Microsoft Edge, the center pane tab bar overflows horizontally and clips the ITEMIZER tab label to ITE....",
+   "expected": "All center workspace tabs should fit cleanly or provide clear horizontal scroll/overflow controls without awkward mid-word clipping.",
+   "actual": "The fifth tab label is cut off as ITE... at the right edge of the center tab bar.",
+   "repro_steps": [
+    "Open http://localhost:3001/ in Microsoft Edge into the main HUD.",
+    "Inspect the center workspace tab bar."
+   ],
+   "evidence": {
+    "on_screen_text": [
+     "ITE..."
+    ],
+    "narration": [],
+    "frame": "evidence/DIS-02.jpg",
+    "frame_t": 192.0
+   },
+   "region": null,
+   "suggested_fix": "Reduce tab padding/font-size or add clean responsive overflow handling on the center panel tab strip.",
+   "verification": {
+    "status": "refuted",
+    "reason": "The clip shows the HomeOps HUD loading in Microsoft Edge at 03:11, and the center pane tab bar displays CAMERA, DIGITAL TWIN, INVENTORY, LABELS, ITEMIZER, and MARKETPLACE completely without clipping ITEMIZER to ITE...."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "t_s": 0.0,
+   "end_s": null,
+   "kind": "state",
+   "screen": "HomeOps.HUD — Tester Access",
+   "text": "App is open at localhost:3001 showing the \"HomeOps.HUD — Tester Access\" modal dialog (policy version 2026-04-16.2) over the dimmed \"HOMEOPS.SETUP\" screen."
+  },
+  {
+   "t_s": 85.0,
+   "end_s": null,
+   "kind": "action",
+   "screen": "HomeOps.HUD — Tester Access",
+   "text": "User clicks \"I UNDERSTAND · ACCEPT & CONTINUE\"."
+  },
+  {
+   "t_s": 86.0,
+   "end_s": null,
+   "kind": "navigation",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "Tester Access modal closes, revealing \"HOMEOPS.SETUP\" Step 1 (\"SPACE\") with three sample scenario cards, an \"Or describe by voice\" card, and the \"NAME YOUR SPACE\" / \"SPACE TYPE\" bottom panel."
+  },
+  {
+   "t_s": 121.0,
+   "end_s": null,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User clicks the \"J\" avatar button in the top-right header, opening the profile dropdown menu (\"Alex\", \"user@example.com\", \"Sample Household\", \"Manage Household\", \"Settings\", \"Sign Out\")."
+  },
+  {
+   "t_s": 139.0,
+   "end_s": null,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User clicks \"Manage Household\" in the profile dropdown; the dropdown closes with no navigation or dialog."
+  },
+  {
+   "t_s": 141.0,
+   "end_s": 142.0,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User clicks the \"J\" avatar to reopen the profile dropdown and clicks \"Manage Household\" a second time; the dropdown closes with no effect."
+  },
+  {
+   "t_s": 144.0,
+   "end_s": 145.0,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User reopens the profile dropdown and clicks \"Settings\"; the dropdown closes with no effect."
+  },
+  {
+   "t_s": 148.0,
+   "end_s": 150.0,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User reopens the profile dropdown and clicks \"Sign Out\"; the dropdown closes and the user remains signed in."
+  },
+  {
+   "t_s": 155.0,
+   "end_s": 156.0,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User reopens the profile dropdown and clicks \"Sign Out\" again; the dropdown closes and the user remains signed in."
+  },
+  {
+   "t_s": 169.0,
+   "end_s": null,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User clicks the \"Or describe by voice\" card."
+  },
+  {
+   "t_s": 170.0,
+   "end_s": null,
+   "kind": "message",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "Red error banner appears at the bottom of the voice card reading \"Permission denied\", and a partially clipped tab/badge element appears along the top-left border of the bottom input panel."
+  },
+  {
+   "t_s": 182.0,
+   "end_s": 184.0,
+   "kind": "action",
+   "screen": "HOMEOPS.SETUP (1 SPACE)",
+   "text": "User selects the browser address bar, right-clicks, and clicks \"Copy\" to copy \"http://localhost:3001/\"."
+  }
+ ],
+ "speech": [],
+ "open_questions": [
+  "Are the microphone and camera PERMISSION DENIED errors in the embedded Claude Desktop preview pane caused by host-level WebView permission blocking (where permissions cannot be prompted), whereas Microsoft Edge was able to prompt and hit a webcam-in-use error?",
+  "Is the OOS 61% / OOS 47% metric in the bottom status bar intended to measure global print-media out-of-stock percentage (explaining why an empty space still shows 47%) rather than inventory items?",
+  "In HOMEOPS.SETUP after RESET & RE-SETUP (34:42), is Eden Roc Hotel - Room 140 actually a stale prefilled input value or just the same overly bright placeholder observed at 01:26?",
+  "In ITEMIZER ADJUST CROP (21:20–21:21), did the user click APPLY or CANCEL between frames when closing the crop editor?",
+  "Are Recorder Studio (STUDIO) and Marketplace BOARD intentionally feature-flagged off on localhost:3001 in this build, or should they be enabled locally?",
+  "Does EXPLORER LOCATIONS intentionally count all hierarchy nodes (property + floors + rooms) across all properties (explaining 28/31 and 8 for 6 areas), or should it count only leaf areas in the active space?",
+  "What widget is supposed to render inside the empty unlabeled grey rectangle above the camera, mic, and snapshot buttons in the CONTROLS panel?",
+  "Why did Settings in the Alex DEV HUD dropdown work at 32:38–34:38 after the user had been in the workspace, yet fail immediately on load in Edge (03:15) and immediately after launching StorQuest (34:58)?"
+ ],
+ "warnings": [
+  "The audio track is silent (peak -91 dB), so there was no narration to use. Check the recorder's microphone before the next recording."
+ ],
+ "usage": {
+  "model": "gemini-4-neon",
+  "verify_model": "gemini-4-hydrogen",
+  "calls": 195,
+  "tokens_in": 3099889,
+  "tokens_out": 339020,
+  "cost_usd": 9.3166,
+  "seconds": 830.5,
+  "upload_reused": true,
+  "cached_steps": 0,
+  "by_stage": {
+   "watch": {
+    "calls": 6,
+    "tokens_in": 674214,
+    "tokens_out": 121337,
+    "cost_usd": 3.8427,
+    "seconds": 1000.5
+   },
+   "merge": {
+    "calls": 1,
+    "tokens_in": 29382,
+    "tokens_out": 45936,
+    "cost_usd": 0.7772,
+    "seconds": 373.8
+   },
+   "verify": {
+    "calls": 95,
+    "tokens_in": 2275546,
+    "tokens_out": 146329,
+    "cost_usd": 4.5108,
+    "seconds": 1116.4
+   },
+   "locate": {
+    "calls": 93,
+    "tokens_in": 120747,
+    "tokens_out": 25418,
+    "cost_usd": 0.1859,
+    "seconds": 419.4
+   }
+  }
+ },
+ "_sample_note": "Trimmed from a real run: issues, dismissed and timeline are cut down. counts, summary and usage describe the full run."
+}

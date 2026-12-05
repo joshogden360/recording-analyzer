@@ -1,209 +1,416 @@
-import type {
-  AnalysisResult,
-  AnalyzeInput,
-  Device,
-  FocusArea,
-  Issue,
-  ProgressUpdate,
-  Severity,
-} from './types'
-
 /**
- * Single integration point for the real pipeline. Replace the body of `analyzeVideo`
- * with upload + job polling (or a stream) and keep the signature.
+ * Drop-in for the UI's lib/analysis/pipeline.ts: runs the real video analysis engine.
+ *
+ * Start the engine first:   python va.py serve      (http://127.0.0.1:8765)
+ * Point the UI elsewhere:   NEXT_PUBLIC_VIDEO_ENGINE_URL=http://host:port
+ *
+ * analyzeVideo keeps the UI's signature. It uploads the file once per File object, starts a job,
+ * reports the job's progress, and maps the engine's result onto the UI's types. Aborting cancels
+ * the job on the server; finished steps are stored there, so running the same file again resumes.
+ *
+ * The engine's full result (screenshots, re-watch verdicts, timeline, narration, cost) is typed
+ * below as EngineResult; fetchEngineResult(jobId) returns it and engineUrl() builds links to its
+ * report, screenshots and video.
  */
+import type { AnalysisResult, AnalyzeInput, FocusArea, Issue, ProgressUpdate } from './types'
+
+export const ENGINE_URL = (process.env.NEXT_PUBLIC_VIDEO_ENGINE_URL ?? 'http://127.0.0.1:8765').replace(/\/+$/, '')
+
+const UPLOAD_SHARE = 5 // percent of the progress bar spent copying the file to the engine
+const POLL_MS = 1500
+const MAX_CONTEXT = 4000 // the engine refuses longer notes
+
 export async function analyzeVideo(
   input: AnalyzeInput,
   onProgress: (update: ProgressUpdate) => void,
   signal: AbortSignal,
 ): Promise<AnalysisResult> {
-  return mockAnalyze(input, onProgress, signal)
-}
-
-const STAGES = [
-  { stage: 'Uploading', weight: 20 },
-  { stage: 'Extracting frames', weight: 20 },
-  { stage: 'Detecting UI changes', weight: 20 },
-  { stage: 'Analyzing', weight: 30 },
-  { stage: 'Compiling report', weight: 10 },
-]
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const t = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => {
-      clearTimeout(t)
-      reject(new DOMException('Aborted', 'AbortError'))
-    })
-  })
-
-type Template = {
-  category: FocusArea
-  severity: Severity
-  title: string
-  description: string
-  fix: string
-  devices?: Device[]
-}
-
-const TEMPLATES: Template[] = [
-  {
-    category: 'layout',
-    severity: 'major',
-    title: 'Horizontal overflow on content container',
-    description: 'Content extends past the viewport edge, causing a horizontal scrollbar and clipped card on the right.',
-    fix: 'Constrain the container with `max-width: 100%` and check for fixed-width children; add `min-width: 0` on flex children.',
-    devices: ['mobile', 'tablet'],
-  },
-  {
-    category: 'state',
-    severity: 'critical',
-    title: 'Submit button stays in loading state',
-    description: 'After tapping submit the spinner never resolves although the next screen data appears to load.',
-    fix: 'Ensure the loading flag is reset in a `finally` block and on unmount/navigation.',
-  },
-  {
-    category: 'visual',
-    severity: 'major',
-    title: 'Modal renders beneath sticky header',
-    description: 'Dialog overlay appears behind the sticky header; the close button is unreachable.',
-    fix: 'Render the dialog in a portal and raise its z-index above the header stacking context.',
-  },
-  {
-    category: 'perf',
-    severity: 'major',
-    title: 'Layout shift when images load',
-    description: 'List items jump ~120px as thumbnails finish loading, moving the tap target under the finger.',
-    fix: 'Reserve space with explicit width/height or `aspect-ratio` on image containers.',
-  },
-  {
-    category: 'ux',
-    severity: 'minor',
-    title: 'No feedback after save',
-    description: 'User saves settings and receives no confirmation; they tap save twice.',
-    fix: 'Show an inline success state or toast and disable the button until changes are made.',
-  },
-  {
-    category: 'a11y',
-    severity: 'minor',
-    title: 'Tap targets below 44px',
-    description: 'Icon buttons in the toolbar are ~28px, causing mis-taps visible at this moment.',
-    fix: 'Increase hit area to at least 44×44px using padding.',
-    devices: ['mobile', 'tablet'],
-  },
-  {
-    category: 'a11y',
-    severity: 'minor',
-    title: 'Focus ring not visible',
-    description: 'Keyboard navigation moves focus but there is no visible indicator on the active element.',
-    fix: 'Add a `:focus-visible` outline that meets 3:1 contrast.',
-    devices: ['desktop'],
-  },
-  {
-    category: 'copy',
-    severity: 'info',
-    title: 'Label truncated without tooltip',
-    description: 'Navigation label is truncated with an ellipsis and the full text is not discoverable.',
-    fix: 'Allow wrapping or expose the full label via `title`/tooltip.',
-  },
-  {
-    category: 'visual',
-    severity: 'minor',
-    title: 'Flash of unstyled content on route change',
-    description: 'Page briefly renders with default fonts and no spacing before styles apply.',
-    fix: 'Preload critical CSS/fonts and avoid client-only style injection on navigation.',
-  },
-  {
-    category: 'state',
-    severity: 'major',
-    title: 'Back navigation loses form input',
-    description: 'Returning to the form via back gesture resets all fields entered earlier in the recording.',
-    fix: 'Persist draft state in the URL or a store keyed to the route.',
-  },
-  {
-    category: 'perf',
-    severity: 'minor',
-    title: 'Scroll jank in long list',
-    description: 'Visible frame drops while scrolling the feed; content stutters for ~600ms.',
-    fix: 'Virtualize the list and avoid layout reads inside scroll handlers.',
-  },
-  {
-    category: 'layout',
-    severity: 'minor',
-    title: 'Content hidden behind on-screen keyboard',
-    description: 'Input field remains under the keyboard after focus; the user scrolls manually.',
-    fix: 'Use `scrollIntoView` on focus and account for `visualViewport` height.',
-    devices: ['mobile', 'tablet'],
-  },
-]
-
-function seeded(str: string) {
-  let h = 2166136261
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619)
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507)
-    h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
-  }
-}
-
-async function mockAnalyze(
-  { file, meta, device, settings }: AnalyzeInput,
-  onProgress: (u: ProgressUpdate) => void,
-  signal: AbortSignal,
-): Promise<AnalysisResult> {
   const started = performance.now()
-  const speed = settings.depth === 'fast' ? 0.5 : settings.depth === 'thorough' ? 1.6 : 1
-  let done = 0
-  for (const { stage, weight } of STAGES) {
-    const steps = 4
-    for (let i = 0; i < steps; i++) {
-      await sleep(((120 + Math.random() * 160) * speed), signal)
-      done += weight / steps
-      onProgress({ progress: Math.min(99, Math.round(done)), stage })
-    }
+  const uploadId = await uploadOnce(input.file, onProgress, signal)
+  onProgress({ progress: UPLOAD_SHARE, stage: 'Starting' })
+  // Not abortable mid-request: the job may start on the server either way, and it needs its id to be canceled.
+  const job = await api<EngineJob>('POST', '/api/jobs', { source: { upload_id: uploadId }, settings: engineSettings(input) })
+  if (signal.aborted) {
+    cancelJob(job.id)
+    throw aborted()
   }
+  await follow(job.id, onProgress, signal)
+  const result = await fetchEngineResult(job.id, signal)
+  return toAnalysisResult(result, input, performance.now() - started)
+}
 
-  const rand = seeded(file.name + file.size)
-  const duration = Math.max(meta.duration, 5)
-  const pool = TEMPLATES.filter(
-    (t) => settings.focus.includes(t.category) && (!t.devices || t.devices.includes(device)),
-  )
-  const count = Math.min(pool.length, 3 + Math.floor(rand() * 5))
-  const picked = [...pool].sort(() => rand() - 0.5).slice(0, count)
+export function fetchEngineResult(jobId: string, signal?: AbortSignal): Promise<EngineResult> {
+  return api<EngineResult>('GET', `/api/jobs/${jobId}/result`, undefined, signal)
+}
 
-  const issues: Issue[] = picked
-    .map((t, i) => {
-      const start = +(rand() * duration * 0.9).toFixed(1)
+/** Links into a finished job: engineUrl(id, 'report.md'), engineUrl(id, issue.evidence.frame), engineUrl(id, 'video'). */
+export function engineUrl(jobId: string, path: string): string {
+  return `${ENGINE_URL}/api/jobs/${jobId}/${path.replace(/^\/+/, '')}`
+}
+
+// ---- UI settings → engine settings ---------------------------------------------------------------
+
+// The UI's "Interaction / state" covers what the engine splits into state and error.
+const FOCUS_TO_ENGINE: Record<FocusArea, EngineCategory[]> = {
+  visual: ['visual'],
+  layout: ['layout'],
+  state: ['state', 'error'],
+  ux: ['ux'],
+  a11y: ['a11y'],
+  perf: ['perf'],
+  copy: ['copy'],
+}
+
+const CATEGORY_TO_UI: Record<EngineCategory, FocusArea> = {
+  visual: 'visual',
+  layout: 'layout',
+  state: 'state',
+  error: 'state',
+  ux: 'ux',
+  perf: 'perf',
+  a11y: 'a11y',
+  copy: 'copy',
+}
+
+function engineSettings({ device, notes, settings }: AnalyzeInput): EngineSettings {
+  const context = [settings.projectContext.trim(), notes.trim() && `About this recording: ${notes.trim()}`]
+    .filter(Boolean)
+    .join('\n\n')
+  return {
+    depth: settings.depth,
+    device,
+    // Focus steers attention; the engine still reports anything serious outside it.
+    focus: settings.focus.flatMap((f) => FOCUS_TO_ENGINE[f] ?? []),
+    context: context.slice(0, MAX_CONTEXT),
+    // 'auto' and 'scene' let the depth pick the frame rate.
+    fps: settings.sampling === 'auto' || settings.sampling === 'scene' ? undefined : Number(settings.sampling),
+  }
+}
+
+// ---- engine result → UI result -------------------------------------------------------------------
+
+function toAnalysisResult(r: EngineResult, { settings }: AnalyzeInput, elapsedMs: number): AnalysisResult {
+  const issues: Issue[] = r.issues
+    .map((i) => {
+      const start = i.start_s ?? i.occurrences[0]?.start_s ?? r.video.range_s[0]
       return {
-        id: `${i}-${t.category}`,
+        id: i.id,
         start,
-        end: rand() > 0.5 ? +Math.min(duration, start + 1 + rand() * 4).toFixed(1) : undefined,
-        severity: t.severity,
-        category: t.category,
-        title: t.title,
-        description: t.description,
-        reproSteps: settings.reproSteps
-          ? ['Open the screen shown at this timestamp', 'Perform the interaction in the recording', 'Observe the result']
-          : undefined,
-        suggestedFix: settings.suggestFixes ? t.fix : undefined,
-        region: {
-          x: +(rand() * 0.5).toFixed(2),
-          y: +(rand() * 0.6).toFixed(2),
-          w: +(0.25 + rand() * 0.35).toFixed(2),
-          h: +(0.1 + rand() * 0.25).toFixed(2),
-        },
+        end: i.end_s != null && i.end_s > start + 0.5 ? i.end_s : undefined,
+        severity: i.severity,
+        category: CATEGORY_TO_UI[i.category] ?? 'state',
+        title: i.title,
+        description: describe(i),
+        reproSteps: settings.reproSteps && i.repro_steps.length ? i.repro_steps : undefined,
+        suggestedFix: settings.suggestFixes && i.suggested_fix ? i.suggested_fix : undefined,
+        region: i.region ?? undefined,
       }
     })
     .sort((a, b) => a.start - b.start)
 
-  const fps = settings.sampling === 'auto' || settings.sampling === 'scene' ? 2 : Number(settings.sampling)
-  const critical = issues.filter((i) => i.severity === 'critical').length
-
+  const notes = [
+    r.dismissed.length ? `${r.dismissed.length} more dismissed on re-watch.` : '',
+    ...r.warnings,
+  ].filter(Boolean)
   return {
-    summary: `Found ${issues.length} issue${issues.length === 1 ? '' : 's'} across ${settings.focus.length} focus areas${critical ? `, ${critical} critical` : ''}. Mock result — pipeline not connected.`,
+    summary: [r.summary, ...notes].filter(Boolean).join(' '),
     issues,
-    framesAnalyzed: Math.round(duration * fps),
-    elapsedMs: Math.round(performance.now() - started),
+    framesAnalyzed: Math.round((r.settings.end_s - r.settings.start_s) * r.settings.fps),
+    elapsedMs: Math.round(elapsedMs),
+  }
+}
+
+function describe(i: EngineIssue): string {
+  return [
+    i.description,
+    i.expected && `Expected: ${i.expected}`,
+    i.actual && `Actual: ${i.actual}`,
+    i.verification.status === 'uncertain' && 'The re-watch could not confirm this.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+// ---- transport -----------------------------------------------------------------------------------
+
+const uploaded = new WeakMap<File, string>()
+
+async function uploadOnce(file: File, onProgress: (u: ProgressUpdate) => void, signal: AbortSignal): Promise<string> {
+  const known = uploaded.get(file)
+  if (known) return known
+  const id = await upload(file, onProgress, signal)
+  uploaded.set(file, id)
+  return id
+}
+
+// XMLHttpRequest rather than fetch: it reports upload progress.
+function upload(file: File, onProgress: (u: ProgressUpdate) => void, signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(aborted())
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${ENGINE_URL}/api/uploads`)
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name))
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        onProgress({ progress: Math.floor((e.loaded / e.total) * UPLOAD_SHARE), stage: 'Uploading' })
+      }
+    }
+    xhr.onload = () =>
+      xhr.status === 201 ? resolve((xhr.response as EngineUpload).upload_id) : reject(httpError(xhr.status, xhr.response))
+    xhr.onerror = () => reject(unreachable())
+    xhr.onabort = () => reject(aborted())
+    signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(file)
+  })
+}
+
+/** Stops a job after its current step. Not tied to any signal, and kept alive if the page is closing. */
+export function cancelJob(jobId: string): void {
+  void fetch(`${ENGINE_URL}/api/jobs/${jobId}/cancel`, { method: 'POST', keepalive: true }).catch(() => {})
+}
+
+async function follow(jobId: string, onProgress: (u: ProgressUpdate) => void, signal: AbortSignal): Promise<EngineJob> {
+  const cancel = () => cancelJob(jobId)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    let misses = 0
+    for (;;) {
+      await sleep(POLL_MS, signal)
+      let job: EngineJob
+      try {
+        job = await api<EngineJob>('GET', `/api/jobs/${jobId}`, undefined, signal)
+        misses = 0
+      } catch (err) {
+        if (signal.aborted || ++misses > 5) throw err
+        continue
+      }
+      onProgress({
+        progress: Math.min(99, UPLOAD_SHARE + Math.round(job.progress * (100 - UPLOAD_SHARE))),
+        stage: job.message,
+      })
+      if (job.status === 'done') return job
+      if (job.status !== 'queued' && job.status !== 'running') {
+        throw new Error(job.error ?? `${job.message} (job ${job.id})`)
+      }
+    }
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(ENGINE_URL + path, {
+      method,
+      signal,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw unreachable()
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw httpError(res.status, data)
+  return data as T
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(aborted())
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', stop)
+      resolve()
+    }, ms)
+    const stop = () => {
+      clearTimeout(t)
+      reject(aborted())
+    }
+    signal.addEventListener('abort', stop, { once: true })
+  })
+}
+
+const aborted = () => new DOMException('Aborted', 'AbortError')
+const unreachable = () =>
+  new Error(`The analysis engine is not reachable at ${ENGINE_URL}. Start it with: python va.py serve`)
+
+function httpError(status: number, data: unknown): Error {
+  const d = data as { error?: string; details?: { loc?: unknown[]; msg?: string }[] } | null
+  const detail = d?.details?.map((x) => `${(x.loc ?? []).join('.')}: ${x.msg}`).join('; ')
+  return new Error(`Engine ${status}: ${d?.error ?? 'request failed'}${detail ? ` (${detail})` : ''}`)
+}
+
+// ---- engine types (GET /api/schema has the JSON Schema) ------------------------------------------
+
+export type EngineSeverity = 'critical' | 'major' | 'minor' | 'info'
+export type EngineCategory = 'visual' | 'layout' | 'state' | 'error' | 'ux' | 'perf' | 'a11y' | 'copy'
+export type EngineDepth = 'fast' | 'balanced' | 'thorough'
+export type EngineDevice = 'mobile' | 'tablet' | 'desktop'
+
+/** POST /api/jobs { source, settings }. Every field is optional. */
+export type EngineSettings = {
+  depth?: EngineDepth
+  device?: 'auto' | EngineDevice
+  focus?: EngineCategory[] // empty: all
+  context?: string // up to 4000 characters: what the app is and what was being tested
+  start?: number | string // seconds or MM:SS
+  end?: number | string
+  model?: string // overrides the depth's model
+  fps?: number // overrides the depth's frame rate, up to 10
+  verify?: boolean // re-watch each issue to confirm it; on for balanced and thorough
+}
+
+export type EngineSource = { upload_id: string } | { path: string } | { job_id: string }
+
+export type EngineJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled' | 'interrupted'
+
+export type EngineJob = {
+  id: string
+  status: EngineJobStatus
+  stage: string // probe, upload, watch, merge, verify, screenshots, locate, report, done
+  progress: number // 0 to 1
+  message: string // human-readable, e.g. "Watching clip 2 of 6"
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  source: { kind: 'upload' | 'path' | 'job'; path: string; name: string; upload_id?: string; from_job?: string }
+  settings: EngineSettings
+  error: string | null
+  summary: {
+    issues: number
+    dismissed: number
+    counts: Record<EngineSeverity, number>
+    device: EngineDevice
+    duration_s: number
+    model: string
+    cost_usd: number
+    seconds: number
+    warnings: number
+  } | null
+}
+
+export type EngineProbe = {
+  name: string
+  path: string
+  size_bytes: number
+  duration_s: number
+  duration_from: 'header' | 'packets' // packets: the file states no length (a browser recording), so it was measured
+  width: number
+  height: number
+  fps: number
+  rotation: number
+  video_codec: string
+  container: string
+  has_audio: boolean
+  audio_codec: string | null
+  mime_type: string | null
+}
+
+export type EngineEstimate = {
+  model: string
+  verify_model: string | null
+  fps: number
+  clips: number
+  tokens_in: number
+  cost_usd: number | null
+  minutes: number
+  note: string
+}
+
+/** POST /api/uploads (body: the file; header X-Filename) and POST /api/probe. */
+export type EngineUpload = {
+  upload_id: string
+  filename: string
+  path: string
+  size_bytes: number
+  created_at: string
+  probe: EngineProbe
+  suggested: {
+    device: { type: EngineDevice; reason: string; confidence: 'high' | 'medium' | 'low' }
+    estimates: Record<EngineDepth, EngineEstimate>
+  }
+}
+
+export type EngineIssue = {
+  id: string // ISS-01, or DIS-01 when dismissed
+  title: string
+  severity: EngineSeverity
+  category: EngineCategory
+  confidence: 'high' | 'medium' | 'low'
+  screen: string
+  start_s: number | null
+  end_s: number | null
+  occurrences: { start_s: number; end_s: number | null; note: string }[]
+  description: string
+  expected: string
+  actual: string
+  repro_steps: string[]
+  evidence: {
+    on_screen_text: string[]
+    narration: string[]
+    frame: string | null // e.g. evidence/ISS-01.jpg: engineUrl(jobId, frame)
+    frame_t: number | null
+  }
+  region: { x: number; y: number; w: number; h: number } | null // fractions of the frame
+  suggested_fix: string
+  verification: { status: 'confirmed' | 'refuted' | 'uncertain' | 'skipped' | 'failed'; reason: string }
+}
+
+export type EngineStageUsage = { calls: number; tokens_in: number; tokens_out: number; cost_usd: number; seconds: number }
+
+export type EngineResult = {
+  schema_version: string
+  job_id: string
+  created_at: string
+  video: {
+    name: string
+    path: string
+    size_bytes: number
+    duration_s: number
+    width: number
+    height: number
+    fps: number
+    orientation: 'portrait' | 'landscape' | 'square'
+    audio: { present: boolean; silent: boolean; peak_db: number | null }
+    range_s: [number, number]
+  }
+  device: { type: EngineDevice; source: 'auto' | 'user'; reason: string; observed: string }
+  settings: {
+    depth: string
+    device: string
+    focus: string[]
+    context: string
+    start_s: number
+    end_s: number
+    model: string
+    fps: number
+    verify: boolean
+    verify_model: string | null
+    verify_fps: number | null
+    clips: number
+  }
+  summary: string
+  counts: Record<EngineSeverity, number>
+  flows: { name: string; start_s: number | null; end_s: number | null; outcome: 'completed' | 'failed' | 'abandoned' | 'unclear'; note: string }[]
+  issues: EngineIssue[]
+  dismissed: EngineIssue[] // refuted on re-watch, kept for review
+  timeline: { t_s: number; end_s: number | null; kind: 'action' | 'navigation' | 'state' | 'loading' | 'message' | 'other'; screen: string; text: string }[]
+  speech: { start_s: number; end_s: number | null; text: string }[]
+  open_questions: string[]
+  warnings: string[]
+  usage: {
+    model: string
+    verify_model: string | null
+    calls: number
+    tokens_in: number
+    tokens_out: number
+    cost_usd: number
+    seconds: number
+    upload_reused: boolean
+    cached_steps: number
+    by_stage: Record<string, EngineStageUsage>
   }
 }

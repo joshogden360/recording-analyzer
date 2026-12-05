@@ -27,3 +27,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# analysis engine (engine/)
+__pycache__/
+.pytest_cache/
+/engine/.venv/

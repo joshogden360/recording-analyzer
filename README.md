@@ -1,0 +1,105 @@
+# Recording Analyzer
+
+Finds UI and UX problems in screen recordings of an app. Record an Android emulator, an iOS
+Simulator or a browser window, or drop in any video. Gemini watches it and returns timestamped
+issues with repro steps, suggested fixes and a box showing where each one is on screen.
+
+- **Web UI and desktop app** (`app/`, `components/`, `lib/`, `src-tauri/`): Next.js, wrapped in
+  Tauri 2 for the desktop. The UI was built in v0.
+- **Device bridge** (`crates/devices`): `adb` for Android, and `xcrun simctl` for the iOS Simulator
+  (macOS only).
+- **`recan-mcp`** (`crates/mcp`): an MCP server on stdio, so an agent can see and drive the same
+  devices and record them.
+- **Analysis engine** (`engine/`): Python. It sends the video to Gemini, checks what it found, and
+  serves results at `http://127.0.0.1:8765`. See [engine/README.md](engine/README.md) and
+  [engine/API.md](engine/API.md).
+
+`lib/analysis/pipeline.ts` connects the UI to the engine. It is a copy of
+`engine/contract/pipeline.ts`. A fresh export from v0 replaces it with a mock, so copy the engine's
+version back after one.
+
+## Run it on a Mac (iOS Simulator)
+
+You need:
+
+- Xcode with an iOS Simulator runtime. `simctl` comes with the full Xcode app, not the Command
+  Line Tools alone. If `xcrun simctl help` fails, run `sudo xcode-select -s /Applications/Xcode.app`.
+- Rust ([rustup.rs](https://rustup.rs)), Node 22 or later, and pnpm (`corepack enable`).
+- Python 3.12 and ffmpeg: `brew install python@3.12 ffmpeg`.
+- A Gemini API key in `~/.env.local`, as a line `GEMINI_API_KEY=...`. Never commit it.
+
+Set up the engine once, from the repo root:
+
+```sh
+python3.12 -m venv engine/.venv
+engine/.venv/bin/pip install -r engine/requirements.txt
+```
+
+Start the engine in one terminal:
+
+```sh
+cd engine && .venv/bin/python va.py serve
+```
+
+Start the desktop app in another terminal, from the repo root:
+
+```sh
+pnpm install
+pnpm desktop
+```
+
+The first `pnpm desktop` compiles the Rust side, which takes a few minutes.
+
+1. Open the Simulator (`open -a Simulator`) and boot a device.
+2. In the app, open **Devices** and use the iOS Simulator pane.
+   - **Live** mirrors the screen.
+   - **Rec** records it with `simctl`. When you stop, the MP4 joins the queue.
+3. Pick a depth and press **Analyze**.
+
+For Android on the Mac, install Android Studio, start an emulator, and make sure `adb` is on
+your PATH.
+
+## Run it on Windows
+
+Windows supports Android only; the iOS Simulator needs a Mac. The steps are the same, with Windows paths:
+
+```powershell
+py -3.12 -m venv engine\.venv
+```
+```powershell
+engine\.venv\Scripts\pip install -r engine\requirements.txt
+```
+```powershell
+cd engine; .venv\Scripts\python -X utf8 va.py serve
+```
+
+Then run `pnpm install` and `pnpm desktop` from the repo root.
+
+## Without the desktop app
+
+Run `pnpm dev` and open `http://localhost:3000` to use the web UI. You can drop in recordings
+and analyze them there. The device panes need the desktop app.
+
+## For agents (MCP)
+
+Build the server with `cargo build -p recan-mcp --release`. Then point an MCP client at
+`target/release/recan-mcp`, which talks over stdio. `pnpm mcp` builds and runs it in one step.
+
+Its tools:
+
+- `list_devices`, `screenshot`, `open_url`, `type_text`
+- `tap` and `swipe`, which work on Android only; `simctl` cannot tap or swipe
+- `start_recording` and `stop_recording`
+
+`stop_recording` returns the MP4's path. To analyze it, send the path to the engine:
+`POST /api/jobs` with `{"source": {"path": "..."}}` (see [engine/API.md](engine/API.md)).
+
+## What has been tested
+
+These were run on Windows on 2026-12-04:
+
+- the engine's 37 tests
+- the web UI and the desktop app, end to end, with an Android emulator
+- `recan-mcp`'s recording, with its path sent to the engine
+
+The macOS build and the iOS Simulator pane have not been run yet.

@@ -1,0 +1,2 @@
+# Keep LF line endings on every machine, so the Mac and Windows check out the same files.
+* text=auto eol=lf
