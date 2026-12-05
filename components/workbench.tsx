@@ -118,7 +118,8 @@ export function Workbench() {
       for (const item of added) {
         readVideoMeta(item.url)
           .then((meta) => {
-            const detectedDevice = detectDevice(meta)
+            // Browser-pane captures are windows of a desktop browser, whatever shape the window has.
+            const detectedDevice = item.file.name.startsWith('browser-') ? 'desktop' : detectDevice(meta)
             update(item.id, { meta, detectedDevice })
             if (settingsRef.current.autoRun) run({ ...item, meta, detectedDevice })
           })

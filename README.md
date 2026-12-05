@@ -63,7 +63,14 @@ starts the Next.js dev server on port 3000, so nothing else may be using that po
 3. Pick a depth and press **Analyze**.
 
 For Android on the Mac, install Android Studio, start an emulator, and make sure `adb` is on
-your PATH.
+your PATH. Start one from a terminal with
+`~/Library/Android/sdk/emulator/emulator -avd <name>` (`-list-avds` shows the names). In the
+Android pane, **Live** mirrors it and **Rec** uses `adb screenrecord`. Android stops recording by
+itself after 3 minutes, so keep Android recordings shorter than that.
+
+The **Browser** pane has no Rust side: **Window** asks the webview to capture a window and records
+it in the page. On the Mac the system "Share a Window" picker opens, and you choose the browser
+window there. Recordings from this pane are treated as desktop.
 
 ## Run it on Windows
 
@@ -108,6 +115,8 @@ These were run on Windows on 2026-12-04:
 - the web UI and the desktop app, end to end, with an Android emulator
 - `recan-mcp`'s recording, with its path sent to the engine
 
-On the Mac, on 2026-12-04: the desktop app, the iOS Simulator pane (device detection, **Live**,
-**Rec** into the queue), and **Analyze** on a 10 second recording. The Android pane has not been
-run on the Mac.
+On the Mac, on 2026-12-04: the desktop app, and **Analyze** on a 10 to 18 second recording from
+each of the iOS Simulator pane and the Android pane (detection, **Live**, **Rec** into the queue,
+boxes on the right frames). The Browser pane's recording and analysis were run in Chromium with a
+scripted screen feed in place of the picker; the system picker itself opens but has not been
+driven to the end.
