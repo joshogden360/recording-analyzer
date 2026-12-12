@@ -8,7 +8,7 @@ default-members = ["crates/devices", "crates/mcp"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "UNLICENSED"
+license = "MIT"
 
 [workspace.dependencies]
 recan-devices = { path = "crates/devices" }
